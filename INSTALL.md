@@ -1,103 +1,88 @@
-# Installing Personal Agent on your phone
+# Installing Mitra on your phone
 
-There is no ready-made APK yet: the app has to be built once (on your computer, or by GitHub
-Actions). This guide covers building, installing, and every permission the app asks for.
+Mitra is a voice-first assistant that runs entirely on your phone. GitHub builds the app for
+you; you only download, install and do a one-time setup.
 
 ## What you need
 
-- An Android phone with **Android 10 or newer** (voice input needs Android 12+).
-  6 GB RAM minimum, 8 GB+ recommended for a 3B model.
-- About 3 GB free on the phone (model file plus app).
-- A computer with **Android Studio** (latest), or a GitHub account (option B).
-- A GGUF model file, for example `Qwen2.5-3B-Instruct-Q4_K_M.gguf` (~2 GB) or, for 6 GB phones,
-  `Qwen2.5-1.5B-Instruct-Q4_K_M.gguf` (~1 GB). Download it on your computer from Hugging Face.
+- Android 10 or newer (voice needs Android 12+). 8 GB RAM is ideal for the recommended model
+  (a Samsung Galaxy S24 is fine).
+- About 3 GB free space.
+- The AI model file (free): **Qwen2.5-3B-Instruct, Q4_K_M, `.gguf`**, about 2 GB.
+  Search Hugging Face for `Qwen2.5-3B-Instruct-GGUF` and download the file ending in
+  `q4_k_m.gguf`. Phones with 6 GB RAM should use the 1.5B version instead.
 
-## Step 1: Build the APK
+## Step 1: Download the app
 
-### Option A: Android Studio (on your computer)
+1. Open the repository on GitHub → **Actions** → the newest green run → **Artifacts** →
+   `app-debug`. You must be signed in to GitHub to download it.
+2. It downloads as a zip. Open it and take out `app-debug.apk`.
 
-1. Unzip `PersonalAgent-phase8.zip`.
-2. Android Studio → **File → Open** → choose the `PersonalAgent` folder.
-3. Wait for Gradle sync. If it asks to install **Android SDK Platform 37**, **NDK** or
-   **CMake 3.22.1**, click Install. The first build also downloads llama.cpp from GitHub and
-   compiles it, which takes 5–15 minutes.
-4. **Build → Build App Bundle(s) / APK(s) → Build APK(s)**.
-   The APK is at `app/build/outputs/apk/debug/app-debug.apk`.
-5. If the build fails, copy the error text from the **Build** window and send it over.
+## Step 2: Install
 
-Or connect the phone by USB (with USB debugging on, see below) and press **Run ▶**; Android
-Studio builds and installs it in one go, so you can skip step 2.
+1. Open `app-debug.apk` with **My Files**, tap **Install**.
+2. If asked, allow installs from this source.
+3. If Play Protect warns about an unknown app: **More details → Install anyway**.
+4. If an older Personal Agent build is installed and the install fails, uninstall it first.
 
-### Option B: GitHub Actions (no Android Studio needed)
+## Step 3: One-time setup (inside the app)
 
-The project already includes `.github/workflows/android.yml`. When the code is pushed to a
-GitHub repository (private is fine), GitHub builds it and attaches `app-debug.apk` to the run:
-repository → **Actions** → latest run → **Artifacts** → `app-debug` (a zip containing the APK).
+Open **Mitra**. Tap the orange **Finish setup** pill at the top. It shows four steps, each with
+its own button, and each turns green only when the phone confirms it is done:
 
-## Step 2: Install the APK on the phone
+| Step | What it does | Needed for |
+|---|---|---|
+| 1. Microphone | Lets Mitra hear you | Everything by voice |
+| 2. Tap and type for you (Accessibility) | Lets Mitra press buttons and type in other apps | WhatsApp messages, searching inside apps |
+| 3. AI brain | Loads the `.gguf` file you downloaded | Anything beyond simple commands |
+| 4. Hands-free "Hey Mitra" | Listens for "Hey Mitra" / "Hello Mitra" from any app | Optional |
 
-1. Copy `app-debug.apk` to the phone (USB, Google Drive, or Nearby Share).
-2. Open it with the **Files** app and tap **Install**.
-3. Android asks to allow installs from that source: **Settings → Allow from this source** →
-   back → **Install**.
-4. Play Protect may warn about an unknown app (it is a debug build signed on your computer):
-   **More details → Install anyway**.
+**Samsung "Restricted setting" message in step 2:** tap **Open App info** in the app, then ⋮
+(top right) → **Allow restricted settings** → confirm. Then tap **Open Accessibility** again,
+find **Mitra** under Installed apps, and switch it on.
 
-USB alternative: on the phone, **Settings → About phone → tap Build number 7 times**, then
-**Developer options → USB debugging** on. On the computer: `adb install app-debug.apk`.
+**Hands-free:** turning it on asks for microphone and notification permission. A small
+notification "Mitra is listening" stays while it is on; that is required by Android. It uses
+some battery. After a phone restart, open Mitra once to start listening again. On Samsung, set
+Settings → Apps → Mitra → Battery → **Unrestricted** so it is not stopped in the background.
 
-## Step 3: Permissions and setup
+## Step 4: Try it
 
-| Permission | Why | How it's granted | Required? |
-|---|---|---|---|
-| **Accessibility service** | Read the screen and tap/type/scroll for you | Settings → Accessibility (steps below) | Yes, for any phone actions |
-| **Allow restricted settings** (Android 13+) | Android blocks accessibility for apps not from a store until you allow it | App info → ⋮ → Allow restricted settings | Yes on Android 13+ |
-| **Microphone** | Push-to-talk voice requests | Pop-up the first time you tap the mic | No, only for voice |
-| **Set alarm** | Hand an alarm to your clock app (it shows it for you to confirm) | Granted at install automatically | Automatic |
-| **Internet** | — | **Not requested.** The app cannot go online. | — |
+- Tap the big mic and say **"Open YouTube"**. This works right after step 1, without the AI
+  model or accessibility.
+- With hands-free on, go to any app and say **"Hey Mitra"**. Mitra answers **"Tell me,
+  Highness"**; then say your request, e.g. "open WhatsApp".
+- For anything that sends, deletes, buys or posts, Mitra asks first ("Highness, shall I…?").
+  Tap Yes/No, or say yes/no if you started with "Hey Mitra". An unclear answer counts as no.
+- Tap **Stop** on the Home screen to end a task. At a yes/no question, saying "no" or "stop" cancels that step.
 
-### Turn on the agent (accessibility)
+Simple commands that work without the AI model: open/launch any app, "search YouTube for …",
+alarms ("set alarm for 6:30 am"), "open Wi-Fi/Bluetooth/… settings", "call 98…". Telugu
+"YouTube ఓపెన్ చేయి" works too.
 
-1. Open Personal Agent once.
-2. **Android 13 and newer:** Settings → Apps → Personal Agent → **⋮ (top right) → Allow
-   restricted settings** → confirm with your PIN/fingerprint. (If you don't see ⋮, try step 3
-   first; Android shows a "Restricted setting" dialog, and the ⋮ option appears after that.)
-3. In the app, **Home → Open Accessibility settings** (or Settings → Accessibility → Installed apps /
-   Downloaded apps → **Personal Agent**) → switch on → **Allow**.
-4. The Home screen should show the accessibility service as on.
+With the model, a planning round on the phone takes roughly 10–30 seconds.
 
-Android shows a warning that the app can see your screen and control the phone. That is what
-the agent needs to act for you. It never reads payment, banking or password apps, never types
-PINs/OTPs, and asks before anything that sends, deletes, buys or publishes.
+## Permissions at a glance
 
-### Load the AI model
+| Permission | Why |
+|---|---|
+| Accessibility | Read the screen and tap/type for you (step 2) |
+| Microphone | Voice commands and "Hey Mitra" |
+| Notifications | The "Mitra is listening" notification for hands-free |
+| Foreground service (microphone) | Lets hands-free keep listening while you use other apps |
+| Set alarm | Hand alarms to your clock app |
+| **Internet** | **Not requested. The app cannot go online.** |
 
-1. Copy the `.gguf` file to the phone (e.g. into Downloads).
-2. App → **Settings → AI model → Import model file** → pick the file. Copying ~2 GB takes a
-   minute or two.
-3. It loads automatically. Tap **Run model test**: you should see a short reply and a
-   tokens-per-second figure.
+Mitra never reads payment, banking or password apps, never types PINs, OTPs or passwords, and
+never makes payments or transfers.
 
-### Optional
+## Settings
 
-- **Voice:** Settings → Voice shows whether your phone can recognize and speak your language
-  offline. For Telugu, tap **Download speech pack** if offered. For spoken replies, install an
-  offline voice in Android Settings → **Text-to-speech output** (Speech Services by Google →
-  ⚙ → Install voice data).
-- **Remember conversation:** Settings → Local memory. Off by default; stored encrypted.
-- **Battery:** if Android stops the agent during long tasks, set Settings → Apps → Personal
-  Agent → Battery → **Unrestricted**.
+Tap ⚙ on the Home screen: change the name, how Mitra addresses you ("Call me"), language,
+spoken replies, hands-free, the AI model, and memory. Advanced options are hidden behind
+**Show advanced settings**. **Privacy & safety** has "Delete all local data".
 
-## Step 4: First test
+## Building it yourself (optional)
 
-1. **Agent** tab → type `Open Settings` → the Settings app should open.
-2. Then try `Open YouTube and search for lofi music`. It asks for approval before typing; tap
-   **Approve**. Watch the steps in the **Monitor** tab.
-3. **Cancel** or saying "stop" ends a task at any time.
-
-A planning round with a 3B model on a phone CPU may take 10–30 seconds.
-
-## Removing the app
-
-Settings → Security → **Delete all local data**, then uninstall normally. Uninstalling also
-removes the encryption key and imported models.
+Android Studio: open the project, run `tools/fetch-wakeword-model.sh` once (downloads the small
+offline "Hey Mitra" voice model into the build), then **Build → Build APK(s)**.

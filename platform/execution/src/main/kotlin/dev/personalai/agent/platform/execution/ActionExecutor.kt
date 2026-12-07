@@ -44,7 +44,7 @@ class ActionExecutor @Inject constructor(
             // works while the agent's own screen is in front (e.g. right after a voice command).
             return@withContext intents.dispatch(service ?: appContext, action)
         }
-        if (service == null) return@withContext ActionOutcome.Failed("Turn on Personal Agent in Settings > Accessibility so I can tap and type.")
+        if (service == null) return@withContext ActionOutcome.Failed("Turn on Mitra in Settings > Accessibility so I can tap and type.")
         // Last-moment check: never act inside a protected app, even if the screen changed
         // between validation and now.
         val front = service.rootInActiveWindow?.packageName?.toString()

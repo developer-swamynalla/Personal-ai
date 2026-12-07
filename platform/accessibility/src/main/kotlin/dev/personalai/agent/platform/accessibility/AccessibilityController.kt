@@ -131,7 +131,7 @@ class AccessibilityController @Inject constructor(
     }
 
     private companion object {
-        val NEEDS_SETUP = Availability.NeedsSetup("Turn on Personal Agent in Settings > Accessibility.")
+        val NEEDS_SETUP = Availability.NeedsSetup("Turn on Mitra in Settings > Accessibility.")
         const val CAPTURE_TIMEOUT_MILLIS = 2_000L
         const val QUIET_MILLIS = 300L
     }

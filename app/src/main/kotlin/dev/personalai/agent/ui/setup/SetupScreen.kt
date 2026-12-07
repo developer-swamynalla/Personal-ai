@@ -113,7 +113,7 @@ fun SetupScreen(
         item {
             StepCard(
                 2, "Tap and type for you",
-                "Turn on \"Personal Agent\" in Accessibility. Needed for WhatsApp messages, searching inside apps and similar tasks.",
+                "Turn on \"Mitra\" in Accessibility. Needed for WhatsApp messages, searching inside apps and similar tasks.",
                 done = ready.accessibilityOn,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

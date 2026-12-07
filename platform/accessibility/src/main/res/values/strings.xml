@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="agent_accessibility_label">Personal Agent</string>
+    <string name="agent_accessibility_label">Mitra</string>
     <string name="agent_accessibility_summary">Lets your on-device agent read the current screen and act on your requests.</string>
-    <string name="agent_accessibility_description">Personal Agent reads the app on screen only while it is carrying out a request you gave it, so it can find buttons and fields and check that each step worked. Everything is processed on this phone; the app has no internet access. It never reads payment, banking, password-manager or lock screens, never enters PINs, OTPs or passwords, and asks before sending, deleting, buying or publishing anything.</string>
+    <string name="agent_accessibility_description">Mitra reads the app on screen only while it is carrying out a request you gave it, so it can find buttons and fields and check that each step worked. Everything is processed on this phone; the app has no internet access. It never reads payment, banking, password-manager or lock screens, never enters PINs, OTPs or passwords, and asks before sending, deleting, buying or publishing anything.</string>
 </resources>
