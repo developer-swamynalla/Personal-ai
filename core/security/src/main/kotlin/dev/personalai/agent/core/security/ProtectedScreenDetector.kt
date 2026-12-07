@@ -65,8 +65,8 @@ class ProtectedScreenDetector @Inject constructor(
             return ProtectionVerdict.Protected("This screen contains a password field.")
         }
 
-        val texts = snapshot.elements.flatMap { listOfNotNull(it.text, it.contentDescription, it.hint) } +
-            listOfNotNull(snapshot.screenTitle)
+        val texts = (snapshot.elements.flatMap { listOfNotNull(it.text, it.contentDescription, it.hint) } +
+            listOfNotNull(snapshot.screenTitle)).map(TextNormalizer::normalize)
         phraseRegexes.firstOrNull { (_, regex) -> texts.any { regex.containsMatchIn(it) } }?.let { (phrase, _) ->
             return ProtectionVerdict.Protected("This screen looks like an authentication or payment step (\"$phrase\").")
         }

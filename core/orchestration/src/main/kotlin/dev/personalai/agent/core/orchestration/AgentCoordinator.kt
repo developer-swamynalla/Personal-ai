@@ -80,6 +80,8 @@ data class CoordinatorConfig(
     val settleDelayMillis: Long = 400,
     val settleMaxWaitMillis: Long = 2_500,
     val maxConsecutiveFailures: Int = 2,
+    /** Hard cap on device actions per task, so a confused plan can't run away. */
+    val maxActionsPerTask: Int = 30,
     val historyTurns: Int = 6,
     val language: String = "English",
 )
@@ -148,6 +150,7 @@ class AgentCoordinator @Inject constructor(
         val taskId = UUID.randomUUID().toString()
         val startedAt = clock.nowMillis()
         val executed = mutableListOf<ExecutedStep>()
+        actionsThisTask = 0
         var outcome = TaskOutcome.FAILED
         var detail: String? = null
         try {
@@ -261,6 +264,8 @@ class AgentCoordinator @Inject constructor(
         data class Stop(val outcome: TaskOutcome, val message: String, val author: Author = Author.SYSTEM) : RoundResult
     }
 
+    private var actionsThisTask = 0
+
     private suspend fun runSteps(steps: List<PlanStep>, executed: MutableList<ExecutedStep>): RoundResult {
         val baseIndex = _state.value.steps.size - steps.size
         steps.forEachIndexed { offset, step ->
@@ -286,6 +291,11 @@ class AgentCoordinator @Inject constructor(
                     return@forEachIndexed
                 }
                 else -> Unit
+            }
+
+            if (++actionsThisTask > config.maxActionsPerTask) {
+                markRemaining(StepState.CANCELLED)
+                return RoundResult.Stop(TaskOutcome.FAILED, "Stopped: this task reached the limit of ${config.maxActionsPerTask} actions.")
             }
 
             // Inspect: every UI action is validated against a fresh snapshot.

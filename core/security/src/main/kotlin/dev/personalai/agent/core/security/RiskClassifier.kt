@@ -44,7 +44,7 @@ class RiskClassifier @Inject constructor() {
                 action.target.elementId?.let { id -> screen?.findById(id) }?.let { el ->
                     add(el.text); add(el.contentDescription); add(el.viewId?.substringAfterLast('/')?.replace('_', ' '))
                 }
-            }.filterNotNull()
+            }.filterNotNull().map(TextNormalizer::normalize)
             if (label.isEmpty()) {
                 // Cannot tell what the button does: treat as irreversible.
                 RiskLevel.HIGH

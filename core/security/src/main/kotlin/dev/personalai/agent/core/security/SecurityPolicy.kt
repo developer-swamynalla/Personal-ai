@@ -84,6 +84,7 @@ object SecurityPolicy {
         "authorize payment", "authorise payment", "confirm payment", "proceed to pay",
         "pay securely", "npci", "bhim",
         "screen lock", "unlock",
+        "enter amount", "send money", "transfer money", "add money", "bank account", "beneficiary",
     )
 
     /** Settings sections whose modification the agent must not automate. */
@@ -117,7 +118,7 @@ object SecurityPolicy {
     }
 
     fun isFinancialAppName(appName: String): Boolean {
-        val lower = appName.lowercase()
+        val lower = TextNormalizer.normalize(appName)
         return financialAppNameHints.any { hint ->
             Regex("(?<![\\p{L}])" + Regex.escape(hint) + "(?![\\p{L}])").containsMatchIn(lower)
         }

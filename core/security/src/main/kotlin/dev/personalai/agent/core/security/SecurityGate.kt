@@ -109,10 +109,13 @@ class SecurityGate @Inject constructor(
     }
 
     private fun urlDenial(url: String): String? {
-        val scheme = runCatching { URI(url.trim()).scheme?.lowercase() }.getOrNull()
-            ?: return "That link could not be understood."
-        return if (scheme in SecurityPolicy.allowedUrlSchemes) null
-        else "Links of type \"$scheme:\" are not opened by the agent (payment and app links are blocked)."
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return "That link could not be understood."
+        val scheme = uri.scheme?.lowercase() ?: return "That link could not be understood."
+        if (scheme !in SecurityPolicy.allowedUrlSchemes) {
+            return "Links of type \"$scheme:\" are not opened by the agent (payment and app links are blocked)."
+        }
+        if (uri.rawUserInfo != null) return "Links with embedded credentials are not opened."
+        return null
     }
 
     private fun dialDenial(number: String): String? {
