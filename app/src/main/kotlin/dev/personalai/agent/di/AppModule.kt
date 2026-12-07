@@ -22,7 +22,9 @@ import dev.personalai.agent.core.orchestration.ModelResidency
 import dev.personalai.agent.core.security.SensitiveDataFilter
 import dev.personalai.agent.core.voice.SpeechInput
 import dev.personalai.agent.core.voice.SpeechOutput
+import dev.personalai.agent.core.voice.WakeWordDetector
 import dev.personalai.agent.platform.voice.OfflineSpeechOutput
+import dev.personalai.agent.platform.voice.VoskWakeWordDetector
 import dev.personalai.agent.platform.voice.OnDeviceSpeechInput
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -142,4 +144,7 @@ abstract class AppBindsModule {
 
     @Binds
     abstract fun speechOutput(impl: OfflineSpeechOutput): SpeechOutput
+
+    @Binds
+    abstract fun wakeWord(impl: VoskWakeWordDetector): WakeWordDetector
 }

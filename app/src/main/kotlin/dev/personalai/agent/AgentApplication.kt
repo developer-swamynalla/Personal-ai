@@ -56,7 +56,8 @@ class AgentApplication : Application() {
         // (not the StateFlow) so the default "off" shown before DataStore loads never deletes the file.
         persistence.start(appScope, settings.storedSettings.map { it.rememberConversation })
         // Read new agent replies aloud when "Speak responses" is on.
-        voice.startSpeaking(appScope, settings.storedSettings.map { it.speakResponses }) {
+        // Hands-free mode always speaks, since the user may not be looking at the screen.
+        voice.startSpeaking(appScope, settings.storedSettings.map { it.speakResponses || it.handsFree }) {
             settings.settings.value.language.toVoiceLanguage()
         }
     }

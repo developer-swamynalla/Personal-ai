@@ -34,5 +34,12 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // Stops the background idle timer and reloads the model if it was released.
         residency.onUiVisible()
+        // Android 14+ only lets a microphone service start while the app is in front, so
+        // hands-free mode is (re)started here, e.g. after a reboot.
+        if (settings.settings.value.handsFree &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            dev.personalai.agent.handsfree.HandsFreeService.start(this)
+        }
     }
 }

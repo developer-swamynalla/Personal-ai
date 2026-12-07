@@ -9,3 +9,4 @@ captures/
 *.gguf
 *.task
 *.litertlm
+app/src/main/assets/vosk-model/

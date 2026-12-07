@@ -26,6 +26,10 @@ android {
 dependencies {
     api(project(":core:model"))
     api(project(":core:voice"))
+    // Offline wake-word ("Hey Mitra") recognition. The model is bundled in app assets by
+    // tools/fetch-wakeword-model.sh (CI runs it); nothing is downloaded at runtime.
+    // Its POM pulls JNA as an AAR (Android native libs included).
+    implementation(libs.vosk.android)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

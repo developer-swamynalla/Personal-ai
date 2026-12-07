@@ -17,7 +17,8 @@ kotlin {
 dependencies {
     api(project(":core:model"))
     api(project(":core:memory"))
-    implementation(project(":core:security"))
+    api(project(":core:security"))
+    api(project(":core:orchestration"))
     api(libs.kotlinx.coroutines.core)
     implementation(libs.javax.inject)
     // Generates Dagger factories here so the app's Hilt graph can use these classes.

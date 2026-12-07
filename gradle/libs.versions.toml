@@ -15,6 +15,7 @@ androidxHilt = "1.4.0"
 junit = "4.13.2"
 turbine = "1.2.1"
 javaxInject = "1"
+vosk = "0.3.75"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -44,6 +45,7 @@ dagger = { module = "com.google.dagger:dagger", version.ref = "hilt" }
 dagger-compiler = { module = "com.google.dagger:dagger-compiler", version.ref = "hilt" }
 
 junit = { module = "junit:junit", version.ref = "junit" }
+vosk-android = { module = "com.alphacephei:vosk-android", version.ref = "vosk" }
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 
 [plugins]

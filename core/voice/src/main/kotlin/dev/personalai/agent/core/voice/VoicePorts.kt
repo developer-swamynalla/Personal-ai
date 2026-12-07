@@ -39,8 +39,25 @@ interface SpeechInput {
 interface SpeechOutput {
     suspend fun availability(language: VoiceLanguage): Availability
 
-    /** Speaks [text]; returns false when no offline voice is available for [language]. */
+    /** Queues [text]; returns false when no offline voice is available for [language]. */
     suspend fun speak(text: String, language: VoiceLanguage): Boolean
 
+    /** Speaks [text] after anything already queued and returns when it has been spoken. */
+    suspend fun speakAndWait(text: String, language: VoiceLanguage): Boolean = speak(text, language)
+
+    fun stop()
+}
+
+/**
+ * Listens continuously, on the phone, for the wake phrase ("Hey Mitra"). Implementations must
+ * not send audio anywhere and must release the microphone when [stop] is called.
+ */
+interface WakeWordDetector {
+    suspend fun availability(): Availability
+
+    /** Starts listening; [onWake] runs once per detection. */
+    fun start(onWake: () -> Unit)
+
+    /** Stops listening and frees the microphone. */
     fun stop()
 }

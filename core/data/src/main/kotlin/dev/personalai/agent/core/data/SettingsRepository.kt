@@ -40,6 +40,8 @@ data class AgentSettings(
     val agentName: String = "Mitra",
     /** How the agent addresses the user. */
     val honorific: String = "Highness",
+    /** Listen for "Hey <name>" from any app (microphone foreground service). Off by default. */
+    val handsFree: Boolean = false,
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "agent_settings")
@@ -59,6 +61,7 @@ class SettingsRepository @Inject constructor(
         val remember = booleanPreferencesKey("remember_conversation")
         val agentName = stringPreferencesKey("agent_name")
         val honorific = stringPreferencesKey("honorific")
+        val handsFree = booleanPreferencesKey("hands_free")
     }
 
     /**
@@ -77,6 +80,7 @@ class SettingsRepository @Inject constructor(
                 rememberConversation = p[Keys.remember] ?: false,
                 agentName = p[Keys.agentName]?.takeIf { it.isNotBlank() } ?: "Mitra",
                 honorific = p[Keys.honorific] ?: "Highness",
+                handsFree = p[Keys.handsFree] ?: false,
             )
         }
 
@@ -94,6 +98,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setSpeakResponses(enabled: Boolean) = edit { it[Keys.speak] = enabled }
     suspend fun setRememberConversation(enabled: Boolean) = edit { it[Keys.remember] = enabled }
     suspend fun setAgentName(name: String) = edit { it[Keys.agentName] = name.trim().take(24) }
+    suspend fun setHandsFree(enabled: Boolean) = edit { it[Keys.handsFree] = enabled }
     suspend fun setHonorific(form: String) = edit { it[Keys.honorific] = form.trim().take(24) }
 
     suspend fun clear() = edit { it.clear() }

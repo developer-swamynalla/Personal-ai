@@ -41,6 +41,7 @@ class OfflineSpeechOutput @Inject constructor(
             created.shutdown()
             return null
         }
+        created.setOnUtteranceProgressListener(progress)
         tts = created
         created
     }
@@ -84,7 +85,39 @@ class OfflineSpeechOutput @Inject constructor(
         return engine.speak(text, TextToSpeech.QUEUE_ADD, params, "agent-${utterances.incrementAndGet()}") == TextToSpeech.SUCCESS
     }
 
+    override suspend fun speakAndWait(text: String, language: VoiceLanguage): Boolean {
+        val engine = engine() ?: return false
+        val voice = offlineVoice(engine, language) ?: return false
+        if (engine.setVoice(voice) != TextToSpeech.SUCCESS) return false
+        val id = "agent-wait-${utterances.incrementAndGet()}"
+        val done = CompletableDeferred<Boolean>()
+        pending[id] = done
+        val params = Bundle().apply {
+            @Suppress("DEPRECATION")
+            putString(TextToSpeech.Engine.KEY_FEATURE_NETWORK_SYNTHESIS, "false")
+        }
+        if (engine.speak(text, TextToSpeech.QUEUE_ADD, params, id) != TextToSpeech.SUCCESS) {
+            pending.remove(id)
+            return false
+        }
+        // Bounded wait: a long reply at normal speed takes well under 30 s.
+        return withTimeoutOrNull(30_000) { done.await() } ?: false.also { pending.remove(id) }
+    }
+
     override fun stop() {
         tts?.stop()
+        pending.values.forEach { it.complete(false) }
+        pending.clear()
+    }
+
+    private val pending = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
+
+    private val progress = object : android.speech.tts.UtteranceProgressListener() {
+        override fun onStart(utteranceId: String?) = Unit
+        override fun onDone(utteranceId: String?) { utteranceId?.let { pending.remove(it)?.complete(true) } }
+        @Deprecated("Deprecated in Java")
+        override fun onError(utteranceId: String?) { utteranceId?.let { pending.remove(it)?.complete(false) } }
+        override fun onError(utteranceId: String?, errorCode: Int) { utteranceId?.let { pending.remove(it)?.complete(false) } }
+        override fun onStop(utteranceId: String?, interrupted: Boolean) { utteranceId?.let { pending.remove(it)?.complete(false) } }
     }
 }

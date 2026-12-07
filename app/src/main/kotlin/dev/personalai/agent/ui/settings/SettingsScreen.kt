@@ -1,5 +1,8 @@
 package dev.personalai.agent.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +41,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import dev.personalai.agent.handsfree.HandsFreeService
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -269,6 +275,13 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HandsFreeRow(
+                    agentName = state.settings.agentName,
+                    enabled = state.settings.handsFree,
+                    availability = state.voice.wakeWord,
+                    onChange = viewModel::setHandsFree,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SwitchRow(
                     title = "Speak responses",
                     body = "Reads agent replies aloud using an offline voice only. Numbers and emails are not read out.",
@@ -290,15 +303,69 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
     }
 }
 
+/**
+ * Hands-free toggle. Turning it on asks for the microphone (and, on Android 13+, notification)
+ * permission first; the service only starts when the microphone permission is granted.
+ */
 @Composable
-private fun SwitchRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun HandsFreeRow(
+    agentName: String,
+    enabled: Boolean,
+    availability: Availability?,
+    onChange: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    var denied by remember { mutableStateOf(false) }
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val mic = result[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        denied = !mic
+        if (mic) {
+            onChange(true)
+            HandsFreeService.start(context)
+        }
+    }
+    val ready = availability is Availability.Available
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SwitchRow(
+            title = "Hands-free (\"Hey $agentName\")",
+            body = "Listens for \"Hey $agentName\" or \"Hello $agentName\" from any app, fully offline. " +
+                "Shows a permanent notification and uses some battery.",
+            checked = enabled,
+            enabled = ready || enabled,
+            onChange = { on ->
+                if (on) {
+                    val wanted = buildList {
+                        add(Manifest.permission.RECORD_AUDIO)
+                        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    permissions.launch(wanted.toTypedArray())
+                } else {
+                    onChange(false)
+                    HandsFreeService.stop(context)
+                }
+            },
+        )
+        when {
+            availability == null -> Text("Checking wake-word model…", style = MaterialTheme.typography.bodySmall)
+            availability is Availability.NeedsSetup -> Text(availability.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            else -> Unit
+        }
+        if (denied) {
+            Text("Microphone permission is needed for hands-free.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.size(12.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
 

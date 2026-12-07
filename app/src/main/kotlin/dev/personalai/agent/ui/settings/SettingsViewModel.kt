@@ -27,6 +27,7 @@ import dev.personalai.agent.core.memory.PersistenceStatus
 import dev.personalai.agent.core.memory.TaskHistory
 import dev.personalai.agent.core.model.Availability
 import dev.personalai.agent.core.voice.SpeechOutput
+import dev.personalai.agent.core.voice.WakeWordDetector
 import dev.personalai.agent.platform.voice.OnDeviceSpeechInput
 import dev.personalai.agent.toVoiceLanguage
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -56,6 +57,7 @@ data class SettingsUiState(
 data class VoiceStatus(
     val input: Availability? = null,
     val output: Availability? = null,
+    val wakeWord: Availability? = null,
 )
 
 sealed interface SelfTestState {
@@ -74,6 +76,7 @@ class SettingsViewModel @Inject constructor(
     private val engine: LlamaCppEngine,
     private val speechInput: OnDeviceSpeechInput,
     private val speechOutput: SpeechOutput,
+    private val wakeWord: WakeWordDetector,
     persistence: ConversationPersistence,
 ) : ViewModel() {
 
@@ -115,6 +118,7 @@ class SettingsViewModel @Inject constructor(
             voiceStatus.value = VoiceStatus(
                 input = speechInput.availability(lang),
                 output = speechOutput.availability(lang),
+                wakeWord = wakeWord.availability(),
             )
         }
     }
@@ -127,6 +131,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setSpeakResponses(enabled: Boolean) {
         viewModelScope.launch { repo.setSpeakResponses(enabled) }
+    }
+
+    fun setHandsFree(enabled: Boolean) {
+        viewModelScope.launch { repo.setHandsFree(enabled) }
     }
 
     fun setRememberConversation(enabled: Boolean) {

@@ -18,6 +18,12 @@ jobs:
       # and CMake on first build once the licenses are accepted.
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Fetch offline wake-word model (bundled into the APK)
+        run: tools/fetch-wakeword-model.sh
+      - name: Check the wake word is in the model vocabulary
+        run: |
+          pip install --quiet vosk==0.3.45
+          python tools/check-wakeword-vocab.py app/src/main/assets/vosk-model
       - uses: gradle/actions/setup-gradle@v5
       - name: Unit tests
         run: ./gradlew test --stacktrace

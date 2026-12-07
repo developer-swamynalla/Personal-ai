@@ -44,6 +44,9 @@ class ConversationViewModel @Inject constructor(
 
     private val voiceNotice = MutableStateFlow<String?>(null)
 
+    /** True only while this screen started the recognizer, so hands-free results aren't handled twice. */
+    @Volatile private var ownsListening = false
+
     val state: StateFlow<ConversationState> =
         combine(memory.messages, coordinator.state, engine.state, voice.listening, voiceNotice) { m, r, e, l, n ->
             ConversationState(m, r, e, l, n)
@@ -52,13 +55,15 @@ class ConversationViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             voice.listening.collect { s ->
+                if (!ownsListening) return@collect
                 when (s) {
                     is ListeningState.Heard -> {
+                        ownsListening = false
                         if (voice.handleTranscript(s.text, coordinator::submit) == null) {
                             voiceNotice.value = "I didn't catch a request. Tap the mic and try again."
                         }
                     }
-                    is ListeningState.Error -> voiceNotice.value = s.reason
+                    is ListeningState.Error -> { ownsListening = false; voiceNotice.value = s.reason }
                     else -> Unit
                 }
             }
@@ -77,7 +82,7 @@ class ConversationViewModel @Inject constructor(
         viewModelScope.launch {
             val language = settings.settings.value.language.toVoiceLanguage()
             when (val a = speechInput.availability(language)) {
-                Availability.Available -> voice.startListening(language)
+                Availability.Available -> { ownsListening = true; voice.startListening(language) }
                 is Availability.NeedsSetup -> voiceNotice.value = a.reason
                 is Availability.NotImplemented -> voiceNotice.value = "Voice input is not available in this build."
             }
