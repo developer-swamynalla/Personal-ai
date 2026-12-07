@@ -4,7 +4,7 @@ A private, on-device assistant that will operate an Android phone from natural-l
 requests. All reasoning runs locally, the app has **no network permission**, and every
 risky action needs your explicit approval.
 
-**Status: all 8 phases written; not yet run on a phone.** See [FEATURES.md](FEATURES.md) for
+**Status: all 8 phases written; not yet run on a phone.** Installing: see [INSTALL.md](INSTALL.md). See [FEATURES.md](FEATURES.md) for
 exactly what is tested, what is only compiled, and what still needs a device. Nothing in the app
 simulates a capability it doesn't have.
 
