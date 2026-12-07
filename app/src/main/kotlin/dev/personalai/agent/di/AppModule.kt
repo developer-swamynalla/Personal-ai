@@ -24,6 +24,8 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import dev.personalai.agent.core.model.ActionPerformer
+import dev.personalai.agent.core.model.AppCatalog
+import dev.personalai.agent.platform.execution.InstalledApps
 import dev.personalai.agent.core.model.Clock
 import dev.personalai.agent.core.model.ScreenReader
 import dev.personalai.agent.core.orchestration.AgentCoordinator
@@ -106,6 +108,9 @@ abstract class AppBindsModule {
 
     @Binds
     abstract fun modelManager(impl: AndroidModelManager): ModelManager
+
+    @Binds
+    abstract fun appCatalog(impl: InstalledApps): AppCatalog
 
     @Binds
     abstract fun conversationKeys(impl: KeystoreKeyProvider): ConversationKeyProvider

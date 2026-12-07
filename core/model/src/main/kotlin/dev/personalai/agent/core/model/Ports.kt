@@ -57,3 +57,11 @@ fun interface Clock {
         val System: Clock = Clock { java.lang.System.currentTimeMillis() }
     }
 }
+
+/** An app the user can open by name. */
+data class LaunchableApp(val name: String, val packageName: String)
+
+/** Lists apps installed on the phone, so the planner knows what can be opened. */
+fun interface AppCatalog {
+    fun launchableApps(): List<LaunchableApp>
+}

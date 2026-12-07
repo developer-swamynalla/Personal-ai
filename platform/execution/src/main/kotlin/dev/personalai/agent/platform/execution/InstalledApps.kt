@@ -5,12 +5,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.personalai.agent.core.execution.InstalledApp
+import dev.personalai.agent.core.model.AppCatalog
+import dev.personalai.agent.core.model.LaunchableApp
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /** Lists launchable apps (visible through the manifest's LAUNCHER <queries> entry). */
 @Singleton
-class InstalledApps @Inject constructor(@ApplicationContext private val context: Context) {
+class InstalledApps @Inject constructor(@ApplicationContext private val context: Context) : AppCatalog {
 
     @Volatile private var cache: Pair<Long, List<InstalledApp>>? = null
 
@@ -26,6 +28,8 @@ class InstalledApps @Inject constructor(@ApplicationContext private val context:
         cache = System.currentTimeMillis() to apps
         return apps
     }
+
+    override fun launchableApps(): List<LaunchableApp> = list().map { LaunchableApp(it.label, it.packageName) }
 
     fun isInstalled(packageName: String): Boolean = list().any { it.packageName == packageName }
 

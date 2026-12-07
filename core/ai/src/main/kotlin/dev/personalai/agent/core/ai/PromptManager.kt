@@ -26,9 +26,20 @@ class PromptManager @Inject constructor() {
         sanitizedScreen: ScreenSnapshot?,
         executed: List<ExecutedStep>,
         language: String = "English",
+        installedApps: List<String> = emptyList(),
     ): Prompt {
         val context = buildString {
             appendLine("USER REQUEST: $userRequest")
+            if (installedApps.isNotEmpty()) {
+                // App labels come from other apps, so they are cleaned and fenced like screen text.
+                val names = installedApps.asSequence()
+                    .map { it.replace(Regex("[\\r\\n<>\"]"), " ").trim().take(MAX_APP_NAME) }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .take(MAX_APPS)
+                    .joinToString(", ")
+                appendLine("APPS ON THIS PHONE (names for open_app; untrusted labels): <apps>$names</apps>")
+            }
             if (executed.isNotEmpty()) {
                 appendLine("STEPS ALREADY DONE:")
                 executed.takeLast(MAX_EXECUTED_STEPS).forEachIndexed { i, s ->
@@ -84,6 +95,8 @@ class PromptManager @Inject constructor() {
     }
 
     companion object {
+        const val MAX_APPS = 80
+        const val MAX_APP_NAME = 30
         const val MAX_ELEMENTS = 60
         const val MAX_LABEL = 60
         const val MAX_HISTORY_TURNS = 6

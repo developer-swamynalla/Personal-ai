@@ -14,6 +14,7 @@ import dev.personalai.agent.core.memory.TaskRecord
 import dev.personalai.agent.core.model.ActionOutcome
 import dev.personalai.agent.core.model.ActionPerformer
 import dev.personalai.agent.core.model.AgentAction
+import dev.personalai.agent.core.model.AppCatalog
 import dev.personalai.agent.core.model.Availability
 import dev.personalai.agent.core.model.Clock
 import dev.personalai.agent.core.model.PlanStep
@@ -30,6 +31,7 @@ import dev.personalai.agent.core.security.GatePreferencesProvider
 import dev.personalai.agent.core.security.ProtectedScreenDetector
 import dev.personalai.agent.core.security.ProtectionVerdict
 import dev.personalai.agent.core.security.SecurityGate
+import dev.personalai.agent.core.security.SecurityPolicy
 import dev.personalai.agent.core.security.SensitiveDataFilter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -84,6 +86,8 @@ data class CoordinatorConfig(
     val maxActionsPerTask: Int = 30,
     val historyTurns: Int = 6,
     val language: String = "English",
+    /** How long an unanswered clarification question stays open for a follow-up answer. */
+    val followUpWindowMillis: Long = 5 * 60_000,
 )
 
 /**
@@ -108,6 +112,7 @@ class AgentCoordinator @Inject constructor(
     private val history: TaskHistory,
     private val clock: Clock,
     @Named(AGENT_SCOPE) private val scope: CoroutineScope,
+    private val apps: AppCatalog = AppCatalog { emptyList() },
 ) {
     var config = CoordinatorConfig()
 
@@ -116,12 +121,23 @@ class AgentCoordinator @Inject constructor(
 
     private var job: Job? = null
 
+    /** A question the agent asked that the user's next message answers. */
+    private data class PendingQuestion(
+        val request: String,
+        val question: String,
+        val executed: List<ExecutedStep>,
+        val askedAtMillis: Long,
+    )
+
+    @Volatile private var pendingQuestion: PendingQuestion? = null
+
     /** Handles user input. Returns false if it was rejected because a task is running. */
     fun submit(input: String): Boolean {
         val text = input.trim()
         if (text.isEmpty()) return false
         if (classifier.classify(text) == ControlIntent.CANCEL) {
             memory.add(Author.USER, text)
+            pendingQuestion = null
             cancel()
             return true
         }
@@ -134,10 +150,30 @@ class AgentCoordinator @Inject constructor(
             ChatTurn(if (it.author == Author.USER) Role.USER else Role.ASSISTANT, it.text)
         }
         memory.add(Author.USER, text)
-        _state.value = AgentRunState(phase = TaskPhase.UNDERSTANDING, goal = text)
-        job = scope.launch { runTask(text, historyTurns) }
+
+        // Understand: a reply to the agent's last question continues that task instead of starting over.
+        val pending = pendingQuestion?.takeIf { clock.nowMillis() - it.askedAtMillis <= config.followUpWindowMillis }
+        pendingQuestion = null
+        val request: String
+        val executed: List<ExecutedStep>
+        val goal: String
+        if (pending != null) {
+            request = pending.request + "\nYou asked: " + pending.question + "\nUser answered: " + text +
+                "\n(If the answer is a different request, do that request instead.)"
+            executed = pending.executed
+            goal = pending.request
+        } else {
+            request = text
+            executed = emptyList()
+            goal = text
+        }
+        _state.value = AgentRunState(phase = TaskPhase.UNDERSTANDING, goal = goal)
+        job = scope.launch { runTask(request, historyTurns, executed, goal) }
         return true
     }
+
+    /** True while the agent is waiting for an answer to a clarification question. */
+    val awaitingAnswer: Boolean get() = pendingQuestion != null
 
     /** Stops the running task immediately and rejects pending confirmations. */
     fun cancel() {
@@ -146,10 +182,16 @@ class AgentCoordinator @Inject constructor(
         running?.cancel(CancellationException("Cancelled by user"))
     }
 
-    private suspend fun runTask(request: String, historyTurns: List<ChatTurn>) {
+    private suspend fun runTask(
+        request: String,
+        historyTurns: List<ChatTurn>,
+        alreadyExecuted: List<ExecutedStep>,
+        goal: String,
+    ) {
         val taskId = UUID.randomUUID().toString()
         val startedAt = clock.nowMillis()
-        val executed = mutableListOf<ExecutedStep>()
+        val executed = alreadyExecuted.toMutableList()
+        val appNames = installedAppNames()
         actionsThisTask = 0
         var outcome = TaskOutcome.FAILED
         var detail: String? = null
@@ -169,7 +211,9 @@ class AgentCoordinator @Inject constructor(
                 val modelScreen = screenForModel(screen)
 
                 setPhase(TaskPhase.PLANNING)
-                val output = planner.plan(request, historyTurns, modelScreen, executed, config.language)
+                // The app list helps the first plan pick open_app targets; later rounds see the screen.
+                val hint = if (executed.isEmpty()) appNames else emptyList()
+                val output = planner.plan(request, historyTurns, modelScreen, executed, config.language, hint)
 
                 when (output) {
                     is PlannerOutput.Clarification -> {
@@ -241,10 +285,13 @@ class AgentCoordinator @Inject constructor(
             detail = "Unexpected error: ${e::class.simpleName}"
             memory.add(Author.SYSTEM, detail)
         } finally {
+            if (outcome == TaskOutcome.NEEDS_INPUT && detail != null) {
+                pendingQuestion = PendingQuestion(request, detail!!, executed.toList(), clock.nowMillis())
+            }
             history.add(
                 TaskRecord(
                     id = taskId,
-                    goal = filter.redact(request),
+                    goal = filter.redact(goal),
                     outcome = outcome,
                     steps = _state.value.steps.map { "${it.state}: ${filter.redact(it.description)}" },
                     detail = detail?.let(filter::redact),
@@ -387,6 +434,15 @@ class AgentCoordinator @Inject constructor(
             }
         }
         return RoundResult.Continue
+    }
+
+    /** Names of launchable apps, excluding payment, banking and security-sensitive apps. */
+    private fun installedAppNames(): List<String> = try {
+        apps.launchableApps()
+            .filterNot { SecurityPolicy.isProtectedPackage(it.packageName) || SecurityPolicy.isFinancialAppName(it.name) }
+            .map { it.name }
+    } catch (e: Exception) {
+        emptyList()
     }
 
     private suspend fun captureScreen(): ScreenSnapshot? {
