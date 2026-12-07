@@ -54,8 +54,8 @@ class AccessibilityController @Inject constructor(
 
     @Volatile private var lastEventUptime = 0L
 
-    /** The running service, for the action executor (Phase 4). */
-    internal val service: AccessibilityService? get() = serviceRef?.get()
+    /** The running service, used by the action executor. */
+    val service: AccessibilityService? get() = serviceRef?.get()
 
     internal fun attach(service: AccessibilityService) {
         serviceRef = WeakReference(service)

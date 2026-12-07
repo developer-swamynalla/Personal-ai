@@ -31,8 +31,10 @@ include(":core:ai")
 include(":core:orchestration")
 include(":core:memory")
 include(":core:perception")
+include(":core:execution")
 
 // Android library modules: platform adapters.
 include(":core:data")
 include(":core:llm")
 include(":platform:accessibility")
+include(":platform:execution")

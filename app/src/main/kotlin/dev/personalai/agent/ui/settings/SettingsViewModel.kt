@@ -85,6 +85,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { repo.setAutoApproveMediumRisk(enabled) }
     }
 
+    fun setAllowCoordinateGestures(enabled: Boolean) {
+        viewModelScope.launch { repo.setAllowCoordinateGestures(enabled) }
+    }
+
     fun importModel(uri: Uri) {
         if (importJob?.isActive == true) return
         importJob = viewModelScope.launch { models.import(uri) }

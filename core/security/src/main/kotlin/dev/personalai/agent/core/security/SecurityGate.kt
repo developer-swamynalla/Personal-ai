@@ -25,6 +25,8 @@ sealed interface GateDecision {
 data class GatePreferences(
     /** If true, MEDIUM-risk actions run without a prompt. HIGH risk always prompts. */
     val autoApproveMediumRisk: Boolean = false,
+    /** If true, the executor may fall back to coordinate taps/swipes when a node action is unavailable. */
+    val allowCoordinateGestures: Boolean = false,
 )
 
 /**

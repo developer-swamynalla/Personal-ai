@@ -21,7 +21,7 @@ rootProject.name = "agent-jvm-check"
 
 include(":core")
 project(":core").projectDir = file("../../core")
-listOf("model", "security", "ai", "orchestration", "memory", "perception").forEach { name ->
+listOf("model", "security", "ai", "orchestration", "memory", "perception", "execution").forEach { name ->
     include(":core:$name")
     project(":core:$name").projectDir = file("../../core/$name")
 }

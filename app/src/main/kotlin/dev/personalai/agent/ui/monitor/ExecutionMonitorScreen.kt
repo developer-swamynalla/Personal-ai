@@ -143,8 +143,8 @@ fun ExecutionMonitorScreen(contentPadding: PaddingValues, viewModel: ExecutionMo
             }
         }
 
-        item {
-            PlannedNote("Action execution (Phase 4) is not in this build, so tasks stop before their first action. Every step and its reason are still shown here.")
+        if (state.perception !is Availability.Available) {
+            item { PlannedNote("Turn on the accessibility service so the agent can read the screen and act.") }
         }
     }
 }

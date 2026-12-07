@@ -14,7 +14,7 @@ import dev.personalai.agent.core.model.Clock
 import dev.personalai.agent.core.model.ScreenReader
 import dev.personalai.agent.core.orchestration.AgentCoordinator
 import dev.personalai.agent.core.security.GatePreferencesProvider
-import dev.personalai.agent.platform.NotYetAvailableActionPerformer
+import dev.personalai.agent.platform.execution.ActionExecutor
 import dev.personalai.agent.platform.accessibility.AccessibilityController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +71,7 @@ abstract class AppBindsModule {
 
     @Binds
     @Singleton
-    abstract fun actionPerformer(impl: NotYetAvailableActionPerformer): ActionPerformer
+    abstract fun actionPerformer(impl: ActionExecutor): ActionPerformer
 
     @Binds
     abstract fun gatePreferences(impl: SettingsRepository): GatePreferencesProvider

@@ -208,6 +208,20 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
                     Spacer(Modifier.size(12.dp))
                     Switch(checked = state.settings.autoApproveMediumRisk, onCheckedChange = viewModel::setAutoApproveMedium)
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Allow coordinate taps and swipes", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Used only when an app doesn't expose a tappable or scrollable element. Off by default because " +
+                                "taps by position are less precise.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.size(12.dp))
+                    Switch(checked = state.settings.allowCoordinateGestures, onCheckedChange = viewModel::setAllowCoordinateGestures)
+                }
             }
         }
 

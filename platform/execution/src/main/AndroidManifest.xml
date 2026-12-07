@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Normal (install-time) permission needed to hand an alarm to the clock app. The clock app
+         shows the alarm for the user to confirm; the agent never sets it silently. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+</manifest>

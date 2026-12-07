@@ -63,7 +63,10 @@ class SettingsRepository @Inject constructor(
         }
         .stateIn(scope, SharingStarted.Eagerly, AgentSettings())
 
-    override fun current(): GatePreferences = GatePreferences(autoApproveMediumRisk = settings.value.autoApproveMediumRisk)
+    override fun current(): GatePreferences = GatePreferences(
+        autoApproveMediumRisk = settings.value.autoApproveMediumRisk,
+        allowCoordinateGestures = settings.value.allowCoordinateGestures,
+    )
 
     suspend fun setThemeMode(mode: ThemeMode) = edit { it[Keys.theme] = mode.name }
     suspend fun setLanguage(language: AgentLanguage) = edit { it[Keys.language] = language.name }
