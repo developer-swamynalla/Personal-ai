@@ -1,92 +1,119 @@
 # Features: implemented vs planned
 
-Legend: ✅ implemented in this build · 🧪 implemented and tested off-device · 🔜 planned (phase) ·
-⚠️ implemented but not yet verified on a device · ❌ not planned
+Legend: 🧪 implemented and tested off-device (unit, scenario or native tests) ·
+⚠️ implemented, compiled or reviewed, but not yet run on a device ·
+🔜 needs a device to finish or judge · ❌ not planned
 
-"Implemented" means real code paths with no simulated results. Where a capability is planned,
-the app says so on screen and refuses to act; it never pretends.
+"Implemented" means real code paths with no simulated results. Where something is not
+available on a phone (no model, service off, no offline voice), the app says why and refuses
+to act; it never pretends.
+
+**Nothing in this build has run on a phone yet.** Phases 1–8 are written and tested as far as
+is possible without Google's Maven repository and the Android NDK (see README, "What has and
+hasn't been compiled"). Your first Android Studio build and device run is the real check.
 
 ## Phase 1: foundation and UI
 
 | Feature | Status | Notes |
 |---|---|---|
-| Multi-module Kotlin project, Hilt, Coroutines/Flow | ✅ | Core JVM modules compiled + Dagger codegen verified; Android build not yet compiled (see README) |
-| Material 3 UI, light/dark/system theme, gradients, rounded cards | ⚠️ | Not yet compiled or seen on a device |
-| Dashboard: agent, model, accessibility, execution, privacy status | ⚠️ | All values read from real state |
-| Conversation screen: text input, live phase, Cancel | ⚠️ | Model replies are labelled "On-device model"; app messages "App status" |
-| Execution monitor: plan, steps, risk, errors, pending approvals | ⚠️ | |
+| Multi-module Kotlin project, Hilt, Coroutines/Flow | 🧪 ⚠️ | Core JVM modules compile with Dagger codegen; Android build not compiled here |
+| Material 3 UI, light/dark/system theme | ⚠️ | Compose UI has never been compiled (see README) |
+| Dashboard, Conversation, Execution monitor, Security, Settings screens | ⚠️ | All values read from real state |
 | App-wide approval dialog (Approve / Decline / Stop task) | ⚠️ | Dismissing never approves |
-| Security screen: permissions, protected apps list, data deletion | ⚠️ | |
-| Settings: theme, language, medium-risk auto-approve, memory clear | ⚠️ | Persisted with DataStore |
-| Model import (.gguf/.task/.litertlm) via file picker, header check, select, delete | ⚠️ | Copies into private storage; GGUF and .task headers verified |
-| Zero-network: permissions stripped, build-time check, runtime check | ⚠️ | |
-| No cloud backup / device transfer | ✅ | Manifest + data extraction rules |
+| Model import (.gguf) via file picker, header check, select, delete | ⚠️ | Copies into private storage |
+| Zero-network: permissions stripped, build-time check, runtime check | ⚠️ | See NETWORK_POLICY.md |
+| No cloud backup / device transfer | ⚠️ | Manifest + data extraction rules |
 
-## Phase 3: accessibility screen reading (this build)
+## Phase 2: on-device model (llama.cpp, GGUF)
 
 | Feature | Status | Notes |
 |---|---|---|
-| Accessibility service with clear user-facing description | ⚠️ | Compiled against Android framework classes; not run on a device |
-| Node tree → structured `ScreenSnapshot` (text, type, ids, bounds, flags) | 🧪 | |
-| Element types: button, text field, switch, checkbox, list, tab, menu, image, text | 🧪 | |
-| Tappable rows labelled from their children | 🧪 | |
-| Visible-only, clipped to screen, capped tree size, nodes released | 🧪 | |
-| Password text never captured (including into parent rows) | 🧪 | |
-| Protected apps and locked device never traversed | 🧪 | Decided from package name and keyguard before reading content |
-| Non-application windows (system overlays, IME) treated as unknown → gate blocks | 🧪 | |
-| Screen title from window title or top text | 🧪 | |
-| Live foreground-app tracking; wait-until-settled after actions | ⚠️ | |
-| Dashboard/Security: real on/off status and a button to the system setting | ⚠️ | |
-| Monitor: current app and last-capture summary (no content stored) | ⚠️ | |
-| How well real apps expose their UI (WhatsApp, YouTube, Settings…) | 🔜 needs device | Some apps hide nodes or draw custom UIs |
-
-## Phase 2: on-device model
-
-| Feature | Status | Notes |
-|---|---|---|
-| llama.cpp JNI bridge (pinned v1.1.1), GGUF load via mmap, CPU inference | 🧪 ⚠️ | Run on desktop Linux with a tiny test model; not yet built with the NDK or run on a phone |
+| JNI bridge to llama.cpp (pinned v1.1.1), mmap load, CPU inference | 🧪 ⚠️ | Built and run on desktop Linux with a tiny test model; not yet built with the NDK |
 | Model's chat template, ChatML fallback | 🧪 | |
-| Grammar-forced JSON output for planning | 🧪 | Verified: output is always a JSON object |
-| Prompt chunking beyond one batch; context-overflow error | 🧪 | |
-| Cancel within one token; 60 s timeout reported as failure | 🧪 | |
-| Selected model loads automatically, reloads on change, unloads on delete | ⚠️ | |
-| Settings → Model test: real output, JSON validity, measured tokens/s | ⚠️ | |
-| Offline question answering in the Agent screen | ⚠️ | Depends on the model you load |
-| Task planning shown in the Execution monitor | ⚠️ | Tasks stop at the first device action until Phase 4 |
-| Plan quality and speed with a real 3B model on a phone | 🔜 needs device | Expect roughly 10–30 s per planning round on CPU; Phase 8 adds prompt caching |
-| .task / .litertlm runtimes | ❌ not planned | You chose llama.cpp; these files import but show "use a .gguf model" |
+| Grammar-forced JSON output for planning | 🧪 | |
+| Long prompts in chunks; context-overflow error | 🧪 | |
+| Cancel within one token; timeout reported as failure | 🧪 | |
+| Settings → Model test: real output, JSON validity, tokens/s | ⚠️ | |
+| Plan quality and speed of a real 3B model on a phone | 🔜 | No real model could be downloaded here |
+| .task / .litertlm runtimes | ❌ | You chose llama.cpp |
 
-## Core agent logic (built ahead, used by later phases)
+## Phase 3: screen reading (accessibility)
+
+| Feature | Status | Notes |
+|---|---|---|
+| Accessibility service, node tree → structured screen JSON | 🧪 ⚠️ | Parser tested; service compiled against Android classes |
+| Element types, row labels from children, ids, bounds, flags | 🧪 | |
+| Password text never captured | 🧪 | |
+| Protected apps and locked phone never traversed | 🧪 | |
+| Wait until the screen settles after each action | ⚠️ | |
+| How well real apps expose their UI | 🔜 | Some apps hide nodes or draw custom UI |
+
+## Phase 4: acting on the phone
+
+| Feature | Status | Notes |
+|---|---|---|
+| Open apps by name (fuzzy, refuses ambiguous names) | 🧪 ⚠️ | Matching logic tested; launch code compiled |
+| Open settings pages, URLs (http/https only), dialer (you press call), share sheet, calendar insert, alarm (clock app shows it) | ⚠️ | |
+| Tap, type, scroll, back, home through accessibility node actions | 🧪 ⚠️ | Element resolution tested; gestures compiled |
+| Coordinate taps/swipes only when you allow them in Settings | ⚠️ | Off by default |
+| Last-moment protected-app check before every UI action | ⚠️ | |
+
+## Phase 5: security hardening
 
 | Feature | Status |
 |---|---|
-| Task lifecycle Understand→Plan→Inspect→Validate→Execute→Verify→Report | 🧪 |
-| One task at a time; Cancel stops immediately and rejects pending approvals | 🧪 |
-| Security gate, fail-closed on unknown/stale/empty/protected screens | 🧪 |
-| Payment/banking/system/password-manager app protection | 🧪 |
-| PIN/OTP/CVV/card/biometric screen detection by wording (word-boundary matching) | 🧪 |
-| Refuse to type PIN/OTP/card numbers; refuse password fields | 🧪 |
-| Block `upi:`/`intent:`/`file:` links and USSD codes | 🧪 |
-| LOW/MEDIUM/HIGH risk classification; model can raise risk, never lower it | 🧪 |
-| Confirmation manager with timeout = reject | 🧪 |
-| Strict JSON plan parser (rejects unknown actions, caps steps) with one repair retry | 🧪 |
-| Prompt builder with compact, sanitized screen JSON and bounded history | 🧪 |
-| Execution verifier (expected text, foreground app, screen change) | 🧪 |
-| Protected screens never sent to the model; sensitive values redacted | 🧪 |
-| Redacted task history for the monitor | 🧪 |
+| Security gate fails closed on unknown, stale, empty or protected screens | 🧪 |
+| Payment, banking, password-manager and system-security apps protected | 🧪 |
+| PIN/OTP/CVV/card/password/biometric/payment wording detected, incl. invisible-character and full-width tricks (Unicode normalization) | 🧪 |
+| Never types PINs, OTPs or card numbers; never types into password fields | 🧪 |
+| Blocks `upi:`/`intent:`/`file:` links, links with embedded credentials, USSD codes | 🧪 |
+| Screen text marked as untrusted in the prompt (prompt-injection defence); risky actions still need approval whatever the screen says | 🧪 |
+| Max 30 actions per task | 🧪 |
+| Testing against real banking/payment apps | 🔜 (observation only) |
 
-## Planned
+## Phase 6: voice and memory
 
-| Feature | Phase |
-|---|---|
-| Intent routing: open apps by name, settings screens, dialer, URLs, share, calendar, alarms | 4 |
-| Accessibility actions: tap, type, scroll, back/home; coordinate gestures only when allowed | 4 |
-| More protected-window signals and testing against real banking/payment apps | 5 |
-| Security testing against real banking/payment apps (by observation only) | 5 |
-| Offline speech-to-text (English, Telugu where a model exists) and spoken replies | 6 |
-| Persistent, encrypted conversation memory (Android Keystore) | 6 |
-| Multi-step workflows (e.g. WhatsApp message with approval), clarification turns | 7 |
-| Performance: KV-cache reuse of the system prompt, arm64 dot-product/i8mm builds, optional GPU offload, battery, crash recovery, instrumented and security tests | 8 |
+| Feature | Status | Notes |
+|---|---|---|
+| Push-to-talk mic in the Agent screen | ⚠️ | Needs Android 12+ (on-device recognizer API); older phones get a clear "type instead" message |
+| Speech recognition guaranteed on-device (`createOnDeviceSpeechRecognizer`) | ⚠️ | Never falls back to cloud recognition |
+| Telugu and English; per-language check and "Download speech pack" (Android 13+) | ⚠️ | Telugu depends on the phone's recognizer having a Telugu pack |
+| "Hey assistant" wake words stripped (English and Telugu) | 🧪 | Push-to-talk only; no always-on listening |
+| Spoken replies with offline voices only (voices needing network are skipped) | 🧪 ⚠️ | Numbers, emails and UPI handles are not read aloud |
+| Remember conversation (opt-in): AES-256-GCM file, key in Android Keystore | 🧪 ⚠️ | Encryption, tamper and lost-key handling tested with a software key; Keystore code compiled |
+| Saved text is redacted (no OTPs, account numbers, emails, UPI handles) | 🧪 | |
+| Turning it off, or "Delete all local data", deletes the file and the key | 🧪 | |
+
+## Phase 7: multi-step workflows
+
+| Feature | Status | Notes |
+|---|---|---|
+| WhatsApp: open, find contact, draft, send only after approval | 🧪 | Scenario test with a scripted model and simulated screens |
+| YouTube: open, search, type query (approval), run search | 🧪 | Scenario test |
+| Clarifying questions: your next message continues the same task (within 5 minutes) | 🧪 | Steps already done are not repeated |
+| Installed apps listed for the planner (payment/banking apps left out) | 🧪 | |
+| Same flows on a real phone with a real model | 🔜 | |
+
+## Phase 8: performance and recovery
+
+| Feature | Status | Notes |
+|---|---|---|
+| Prompt prefix KV cache (system prompt and history not re-read) | 🧪 | Host: 1,100 of 1,110 tokens reused; output identical to a cold run |
+| Model released after 10 min in background or on memory pressure; reloaded before the next task | 🧪 ⚠️ | Never while a task runs |
+| Task waits up to 60 s for a model that is still loading | 🧪 | |
+| Crash notice: after a crash mid-task you're told which task was interrupted (never auto-resumed) | 🧪 ⚠️ | |
+| Tablet / foldable layout: side rail and centred column at 600 dp+ | ⚠️ | |
+| ARM dot-product build (opt-in flag), GPU offload | ❌ by default | See docs/PERFORMANCE.md for why and how |
+| Battery and speed measurements on a phone | 🔜 | |
+| Instrumented (on-device) tests | 🔜 | Need a device or emulator; none written yet |
+
+## Tests
+
+- 127 JVM tests (`./gradlew -p tools/jvm-check test`): security gate and regressions, parser,
+  prompts, coordinator lifecycle, workflow scenarios, perception, execution logic, voice
+  processing, encrypted memory, model residency, crash journal.
+- 15 engine tests (`tools/native-check`): 7 engine unit tests plus 8 against the real native
+  library (grammar JSON, chunking, cancel, timeout, bad file, prefix cache).
 
 ## Known limits (by design or platform)
 
@@ -95,3 +122,5 @@ the app says so on screen and refuses to act; it never pretends.
   conservatively instead of claiming detection.
 - The agent will never complete payments, enter PINs/OTPs, or pass biometric prompts. You do
   those steps yourself.
+- Voice quality, especially Telugu, depends on what the phone's own speech recognizer and
+  text-to-speech engine have installed.

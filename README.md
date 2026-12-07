@@ -4,8 +4,9 @@ A private, on-device assistant that will operate an Android phone from natural-l
 requests. All reasoning runs locally, the app has **no network permission**, and every
 risky action needs your explicit approval.
 
-**Status: Phase 3 of 8 (foundation, UI, on-device model via llama.cpp, accessibility screen reading).** See [FEATURES.md](FEATURES.md) for exactly what
-works today and what is planned. Nothing in the app simulates a capability it doesn't have.
+**Status: all 8 phases written; not yet run on a phone.** See [FEATURES.md](FEATURES.md) for
+exactly what is tested, what is only compiled, and what still needs a device. Nothing in the app
+simulates a capability it doesn't have.
 
 ## Build and run (Android Studio)
 
@@ -23,6 +24,9 @@ for arm64 and x86_64, which takes several minutes.
 5. Turn on the agent in Android Settings → Accessibility → Personal Agent (the Dashboard has a
    button that opens that page). On Android 13+ you may first need App info → ⋮ → Allow
    restricted settings, because the app was not installed from a store.
+6. Optional: Settings → Voice shows whether this phone can recognize and speak your language
+   offline. Tap the mic in the Agent screen to talk (Android 12+).
+7. Optional: Settings → Local memory → Remember conversation keeps an encrypted copy of the chat.
 
 Command line:
 
@@ -47,49 +51,59 @@ This project was written in an environment that can reach Maven Central but not 
 Maven repository, so:
 
 - **Compiled and tested there:** all pure-Kotlin core modules (`core:model`, `core:security`,
-  `core:ai`, `core:memory`, `core:orchestration`, `core:perception`): 73 unit tests pass, and Dagger code
-  generation for them runs. `core:data`, `core:llm`'s Kotlin, `platform:accessibility`, the DI module and the platform
-  bindings were also compiled against the Android 16 framework classes.
+  `core:ai`, `core:memory`, `core:orchestration`, `core:perception`, `core:execution`,
+  `core:voice`): 127 unit and scenario tests pass, and Dagger code generation for them runs.
+- **Compiled against Android 16 framework classes** (not with the Android Gradle Plugin):
+  `core:data` (including the Keystore key provider), `core:llm`'s Kotlin, `platform:accessibility`,
+  `platform:execution`, `platform:voice`, the DI module, `AgentApplication` and the platform bindings.
 - **Native bridge:** `llama_jni.cpp` was compiled against llama.cpp v1.1.1 for Linux x86_64 and
   run from the JVM with a tiny random-weight GGUF (real Qwen2 tokenizer): model load, chat
-  template, 1,500-token prompt chunking, grammar-forced JSON, cancellation (stops in ~15 ms),
-  timeouts and bad-file errors all work. 7 engine unit tests pass. It has **not** been built
-  with the Android NDK or run on a phone, and no real 3B model was available to test plan
-  quality or phone speed.
-- **Not yet compiled anywhere:** the Compose UI in `app/` and the full Android Gradle build.
-  Your first Android Studio sync and build is the first real check of those. If it reports
-  errors, send them over and they'll be fixed.
+  template, prompt chunking, grammar-forced JSON, cancellation, timeouts, bad-file errors and
+  the prompt prefix cache all work (15 tests). It has **not** been built with the Android NDK or
+  run on a phone, and no real 3B model was available to test plan quality or phone speed.
+- **Not yet compiled anywhere:** the Compose UI and ViewModels in `app/ui` and the full Android
+  Gradle build. Your first Android Studio sync and build is the first real check of those. If it
+  reports errors, send them over and they'll be fixed.
 
 ## Architecture
 
 ```
 app/                      Android app: Compose UI, Hilt DI, platform bindings
   ui/dashboard            Agent, model, accessibility and privacy status; quick actions
-  ui/conversation         Text conversation, live task status, Cancel
+  ui/conversation         Text and push-to-talk conversation, live task status, Cancel
   ui/monitor              Execution monitor + app-wide approval dialog
   ui/security             Permissions, protected apps, local-data deletion
-  ui/settings             Model import/selection, theme, language, automation, memory
-  platform/               Bindings for capabilities not in this build (report "planned", never simulate)
+  ui/settings             Model import/selection, theme, language, automation, memory, voice
+  di/                     Hilt bindings of ports to Android implementations
 
 core/model       (JVM)    Screen snapshot, UI elements, actions, plans, ports (ScreenReader, ActionPerformer)
 core/security    (JVM)    SecurityGate, ProtectedScreenDetector, SensitiveDataFilter, RiskClassifier,
                           ConfirmationManager, SecurityPolicy (the auditable block lists)
 core/ai          (JVM)    InferenceEngine + ModelManager interfaces, PromptManager, JsonActionParser,
                           ModelFileInspector
-core/memory      (JVM)    ConversationMemory, TaskHistory (in memory, bounded)
-core/orchestration (JVM)  AgentCoordinator (lifecycle), TaskPlanner, ExecutionVerifier, IntentClassifier
+core/memory      (JVM)    ConversationMemory, TaskHistory, EncryptedConversationStore (AES-GCM),
+                          ConversationPersistence (opt-in, redacted), TaskJournal (crash notice)
+core/orchestration (JVM)  AgentCoordinator (lifecycle), TaskPlanner, ExecutionVerifier, IntentClassifier,
+                          ModelResidency (release/reload the model)
+core/execution   (JVM)    ElementResolver, AppNameMatcher
+core/voice       (JVM)    SpeechInput/SpeechOutput ports, VoiceCommandProcessor, SpokenReply,
+                          VoiceCommandManager
 core/data     (Android)   SettingsRepository (DataStore), AndroidModelManager (SAF import),
-                          DeviceStatusRepository, LocalDataEraser
+                          DeviceStatusRepository, LocalDataEraser, KeystoreKeyProvider
 core/llm      (Android)   llama.cpp JNI bridge (src/main/cpp), LlamaCppEngine, JsonGrammar,
                           ActiveModelLoader
 core/perception  (JVM)    UIHierarchyParser, ElementDetector, ScreenAnalyzer, NodeView
 platform/accessibility    AgentAccessibilityService, AccessibilityController (ScreenReader),
                (Android)  AndroidNodeView
+platform/execution        ActionExecutor (ActionPerformer), IntentDispatcher, GestureController,
+               (Android)  InstalledApps (AppCatalog)
+platform/voice (Android)  OnDeviceSpeechInput, OfflineSpeechOutput
+docs/PERFORMANCE.md       What is optimised, what isn't and why
 ```
 
 Agent logic lives in plain Kotlin modules behind ports, so it is unit-testable without a
-device. Android adapters plug into those ports: llama.cpp inference (Phase 2, done),
-accessibility perception (Phase 3, done) and intent/gesture execution (Phase 4).
+device. Android adapters plug into those ports: llama.cpp inference, accessibility perception,
+intent/gesture execution, on-device speech and Keystore encryption.
 
 ### Screen perception
 
@@ -112,6 +126,10 @@ accessibility perception (Phase 3, done) and intent/gesture execution (Phase 4).
 - The model's own chat template is used when llama.cpp supports it, with ChatML as fallback.
 - Cancel (button or "stop") stops native generation within one token. Generation times out
   after 60 s and is reported, not treated as success.
+- The KV cache of the previous call is reused for the shared prompt prefix, so the system prompt
+  is read once, not every planning round.
+- The model is released after 10 minutes in the background or when Android is short of memory
+  (never during a task) and loaded again before the next task.
 
 ### Task lifecycle
 
@@ -124,7 +142,10 @@ accessibility perception (Phase 3, done) and intent/gesture execution (Phase 4).
 - MEDIUM risk asks for approval (unless you turn that off in Settings). HIGH risk always asks.
 - After approval, UI actions are re-validated against a new snapshot before running.
 - Each step is verified from the screen afterwards; a mismatch triggers re-planning, and two
-  in a row stop the task.
+  in a row stop the task. A task stops after 30 device actions.
+- If the agent asks a question, your next message (within 5 minutes) continues that task.
+- If the app dies mid-task, the next start tells you which task was interrupted. It is never
+  resumed automatically.
 - Protected or unverifiable screens are never sent to the model, only sanitized clear ones.
 
 ### Security gate (fail closed)
@@ -147,5 +168,10 @@ app lists, on-screen wording and window signals, and treats anything uncertain a
   [NETWORK_POLICY.md](NETWORK_POLICY.md).
 - No cloud backup or device-transfer of app data.
 - Models are imported from files you pick; the app never downloads anything.
-- Conversation and task history are in memory only in this build. "Delete all local data"
-  clears them, settings, the cache and optionally model files.
+- Conversation and task history are in memory by default. "Remember conversation" (off by
+  default) keeps a redacted copy encrypted with AES-256-GCM under an Android Keystore key, in
+  no-backup storage. Turning it off deletes the file and the key.
+- Voice: push-to-talk only. Recognition uses Android's on-device recognizer (audio never leaves
+  the phone); spoken replies use offline voices only.
+- "Delete all local data" clears conversation (and its encrypted file and key), task history,
+  settings, the cache and optionally model files.

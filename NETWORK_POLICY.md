@@ -18,6 +18,22 @@ understanding, planning) run on the device.
 4. **Defence in depth.** `network_security_config.xml` disallows cleartext and user-added CAs;
    backup and device transfer are disabled.
 
+## Voice
+
+The app uses Android's speech services, which run in other system apps:
+
+- **Speech recognition** goes through `SpeechRecognizer.createOnDeviceSpeechRecognizer`
+  (Android 12+), whose contract is that audio is processed on the device. The app does not use
+  the regular recognizer, which may send audio to a server. On Android 10 and 11 voice input is
+  unavailable for that reason.
+- **Spoken replies** use only voices with `isNetworkConnectionRequired == false` and installed
+  data, and ask the engine not to use network synthesis.
+- **Speech pack download** (Settings → Voice → Download speech pack) asks the system speech
+  service to fetch a language pack. That download is done by the system service, not by this
+  app, and only when you tap the button.
+
+The mic is used only after you tap it, until you stop speaking; there is no background listening.
+
 ## How to audit
 
 ```bash
