@@ -14,7 +14,7 @@ fun EngineState.toStatus(installedModels: Int): StatusText = when (this) {
         else "The on-device runtime arrives in Phase $plannedPhase. You can already import a model file.",
         Tone.NEUTRAL,
     )
-    EngineState.NoModel -> StatusText("No model", "Import a .gguf or .task model in Settings.", Tone.WARN)
+    EngineState.NoModel -> StatusText("No model", "Import a .gguf model in Settings.", Tone.WARN)
     is EngineState.Loading -> StatusText("Loading", "Loading ${model.displayName}…", Tone.INFO)
     is EngineState.Ready -> StatusText("Ready", "${model.displayName} (${model.format.runtime})", Tone.OK)
     is EngineState.Generating -> StatusText("Thinking", "${model.displayName} is generating.", Tone.INFO)

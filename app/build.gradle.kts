@@ -80,6 +80,7 @@ dependencies {
     implementation(project(":core:memory"))
     implementation(project(":core:orchestration"))
     implementation(project(":core:data"))
+    implementation(project(":core:llm"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

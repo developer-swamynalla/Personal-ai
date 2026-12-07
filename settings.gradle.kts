@@ -33,3 +33,4 @@ include(":core:memory")
 
 // Android library modules: platform adapters.
 include(":core:data")
+include(":core:llm")

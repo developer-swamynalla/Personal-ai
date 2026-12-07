@@ -4,17 +4,22 @@ A private, on-device assistant that will operate an Android phone from natural-l
 requests. All reasoning runs locally, the app has **no network permission**, and every
 risky action needs your explicit approval.
 
-**Status: Phase 1 of 8 (foundation + UI).** See [FEATURES.md](FEATURES.md) for exactly what
+**Status: Phase 2 of 8 (foundation, UI, on-device model via llama.cpp).** See [FEATURES.md](FEATURES.md) for exactly what
 works today and what is planned. Nothing in the app simulates a capability it doesn't have.
 
 ## Build and run (Android Studio)
 
-Requirements: a recent Android Studio with **Android SDK Platform 37** (Android Studio offers
-to install it on first sync), JDK 17 or newer.
+Requirements: a recent Android Studio with **Android SDK Platform 37**, **NDK 28.2** and
+**CMake 3.22.1** (Android Studio offers to install them on first sync), JDK 17 or newer, and
+`git` on your PATH. The first build clones llama.cpp (pinned commit) from GitHub and compiles it
+for arm64 and x86_64, which takes several minutes.
 
 1. Unzip the project and open the folder in Android Studio (File → Open).
 2. Let Gradle sync. It downloads Gradle 9.6.0, AGP 9.5.3 and the libraries.
 3. Run the `app` configuration on a device or emulator running Android 10 (API 29) or newer.
+4. Copy a GGUF model to the phone (e.g. `Qwen2.5-3B-Instruct-Q4_K_M.gguf`, about 2 GB), then
+   Settings → Import model file. It loads automatically. Settings → Run model test shows real
+   output and tokens/second.
 
 Command line:
 
@@ -30,6 +35,9 @@ The platform-independent core can be built and tested without the Android SDK at
 ./gradlew -p tools/jvm-check test
 ```
 
+To try the native llama.cpp bridge on a desktop with any GGUF file, see
+[tools/native-check/README.md](tools/native-check/README.md).
+
 ### What has and hasn't been compiled
 
 This project was written in an environment that can reach Maven Central but not Google's
@@ -37,8 +45,14 @@ Maven repository, so:
 
 - **Compiled and tested there:** all pure-Kotlin core modules (`core:model`, `core:security`,
   `core:ai`, `core:memory`, `core:orchestration`): 63 unit tests pass, and Dagger code
-  generation for them runs. `core:data`, the DI module and the platform bindings were also
-  compiled against the Android 16 framework classes.
+  generation for them runs. `core:data`, `core:llm`'s Kotlin, the DI module and the platform
+  bindings were also compiled against the Android 16 framework classes.
+- **Native bridge:** `llama_jni.cpp` was compiled against llama.cpp v1.1.1 for Linux x86_64 and
+  run from the JVM with a tiny random-weight GGUF (real Qwen2 tokenizer): model load, chat
+  template, 1,500-token prompt chunking, grammar-forced JSON, cancellation (stops in ~15 ms),
+  timeouts and bad-file errors all work. 7 engine unit tests pass. It has **not** been built
+  with the Android NDK or run on a phone, and no real 3B model was available to test plan
+  quality or phone speed.
 - **Not yet compiled anywhere:** the Compose UI in `app/` and the full Android Gradle build.
   Your first Android Studio sync and build is the first real check of those. If it reports
   errors, send them over and they'll be fixed.
@@ -63,11 +77,23 @@ core/memory      (JVM)    ConversationMemory, TaskHistory (in memory, bounded)
 core/orchestration (JVM)  AgentCoordinator (lifecycle), TaskPlanner, ExecutionVerifier, IntentClassifier
 core/data     (Android)   SettingsRepository (DataStore), AndroidModelManager (SAF import),
                           DeviceStatusRepository, LocalDataEraser
+core/llm      (Android)   llama.cpp JNI bridge (src/main/cpp), LlamaCppEngine, JsonGrammar,
+                          ActiveModelLoader
 ```
 
 Agent logic lives in plain Kotlin modules behind ports, so it is unit-testable without a
-device. Android adapters (accessibility perception in Phase 3, intent/gesture execution in
-Phase 4, llama.cpp/MediaPipe inference in Phase 2) plug into those ports.
+device. Android adapters plug into those ports: llama.cpp inference (Phase 2, done),
+accessibility perception (Phase 3) and intent/gesture execution (Phase 4).
+
+### On-device model
+
+- `LlamaCppEngine` loads the GGUF selected in Settings (memory-mapped, CPU, 4,096-token context,
+  2–4 threads) and serializes generations on one thread.
+- Every planner call uses a GBNF grammar so the model can only emit a JSON object; the strict
+  parser then validates actions. Malformed plans get one repair attempt.
+- The model's own chat template is used when llama.cpp supports it, with ChatML as fallback.
+- Cancel (button or "stop") stops native generation within one token. Generation times out
+  after 60 s and is reported, not treated as success.
 
 ### Task lifecycle
 

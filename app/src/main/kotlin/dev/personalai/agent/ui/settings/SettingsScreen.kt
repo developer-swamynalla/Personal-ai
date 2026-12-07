@@ -52,6 +52,7 @@ import dev.personalai.agent.ui.components.SectionCard
 import dev.personalai.agent.ui.components.StatusPill
 import dev.personalai.agent.ui.components.Tone
 import dev.personalai.agent.ui.components.formatBytes
+import dev.personalai.agent.ui.toStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -123,10 +124,42 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
                     enabled = state.importState !is ImportState.Copying,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Icon(Icons.Rounded.FileOpen, null); Spacer(Modifier.size(8.dp)); Text("Import model file") }
-                PlannedNote(
-                    "Supported files: .gguf (llama.cpp), .task (MediaPipe), .litertlm (LiteRT-LM). A 3B model quantized to 4-bit is about 2 GB. " +
-                        "Running the model arrives in Phase 2; importing and selecting work now.",
+                Text(
+                    "Use an instruction-tuned .gguf model, for example Qwen2.5-3B-Instruct or Llama-3.2-3B-Instruct " +
+                        "quantized to Q4_K_M (about 2 GB). The selected model loads automatically and runs on the CPU.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        item {
+            val engineStatus = state.engine.toStatus(state.models.size)
+            SectionCard(title = "Model test", subtitle = "One short real generation, with measured speed", trailing = { StatusPill(engineStatus.pill, engineStatus.tone) }) {
+                Text(engineStatus.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                when (val t = state.selfTest) {
+                    SelfTestState.Idle -> Unit
+                    SelfTestState.Running -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    is SelfTestState.Failed -> Text(t.reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    is SelfTestState.Done -> {
+                        Text(t.output, style = MaterialTheme.typography.bodyMedium)
+                        StatusPill(if (t.validJson) "Valid agent JSON" else "Output not usable as a plan", if (t.validJson) Tone.OK else Tone.WARN)
+                        t.stats?.let {
+                            Text(
+                                "Prompt: %d tokens at %.1f tok/s · Reply: %d tokens at %.1f tok/s".format(
+                                    it.promptTokens, it.promptTokensPerSecond, it.generatedTokens, it.generationTokensPerSecond,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Button(
+                    onClick = viewModel::runSelfTest,
+                    enabled = state.engine.canGenerate && state.selfTest != SelfTestState.Running,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Run model test") }
             }
         }
 

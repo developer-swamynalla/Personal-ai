@@ -15,11 +15,15 @@ import dev.personalai.agent.core.model.ScreenReader
 import dev.personalai.agent.core.orchestration.AgentCoordinator
 import dev.personalai.agent.core.security.GatePreferencesProvider
 import dev.personalai.agent.platform.NotYetAvailableActionPerformer
-import dev.personalai.agent.platform.NotYetAvailableInferenceEngine
 import dev.personalai.agent.platform.NotYetAvailableScreenReader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import java.util.concurrent.Executors
+import dev.personalai.agent.core.llm.ActiveModelLoader
+import dev.personalai.agent.core.llm.LlamaCppEngine
+import dev.personalai.agent.core.llm.LlamaNative
 import javax.inject.Named
 import javax.inject.Singleton
 
@@ -37,6 +41,20 @@ object AppProvidesModule {
     @Named(AgentCoordinator.AGENT_SCOPE)
     fun agentScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** llama.cpp calls run on one dedicated thread; the engine also serializes them. */
+    @Provides
+    @Singleton
+    fun llamaEngine(): LlamaCppEngine =
+        LlamaCppEngine(LlamaNative, Executors.newSingleThreadExecutor { r -> Thread(r, "llama").apply { priority = Thread.NORM_PRIORITY } }.asCoroutineDispatcher())
+
+    @Provides
+    @Singleton
+    fun inferenceEngine(engine: LlamaCppEngine): InferenceEngine = engine
+
+    @Provides
+    @Singleton
+    fun activeModelLoader(models: ModelManager, engine: InferenceEngine): ActiveModelLoader = ActiveModelLoader(models, engine)
+
     @Provides
     @Singleton
     @Named(SettingsRepository.APP_SCOPE)
@@ -46,10 +64,6 @@ object AppProvidesModule {
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class AppBindsModule {
-
-    @Binds
-    @Singleton
-    abstract fun inferenceEngine(impl: NotYetAvailableInferenceEngine): InferenceEngine
 
     @Binds
     @Singleton

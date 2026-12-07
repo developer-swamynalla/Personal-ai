@@ -169,11 +169,12 @@ private fun EmptyConversation(engineReady: Boolean) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (!engineReady) {
-            PlannedNote(
-                "The on-device model runtime is not in this build yet (Phase 2), so requests will be answered " +
-                    "with a status message from the app, not by an AI. Voice input arrives in Phase 6.",
-            )
+            PlannedNote("No model is loaded yet. Import a .gguf model in Settings; until then the app replies with a status message, not AI.")
         }
+        PlannedNote(
+            "This build can answer questions and plan tasks on-device. Reading the screen (Phase 3) and acting in apps " +
+                "(Phase 4) are not in this build, so device tasks stop at the first action and say why. Voice arrives in Phase 6.",
+        )
     }
 }
 
