@@ -27,6 +27,7 @@ class PromptManager @Inject constructor() {
         executed: List<ExecutedStep>,
         language: String = "English",
         installedApps: List<String> = emptyList(),
+        persona: String? = null,
     ): Prompt {
         val context = buildString {
             appendLine("USER REQUEST: $userRequest")
@@ -54,6 +55,7 @@ class PromptManager @Inject constructor() {
             } else {
                 appendLine("CURRENT SCREEN: unavailable (only system actions are possible)")
             }
+            persona?.let { appendLine(it) }
             append("Reply with one JSON object only. Reply language for messages: $language.")
         }
         val turns = buildList {

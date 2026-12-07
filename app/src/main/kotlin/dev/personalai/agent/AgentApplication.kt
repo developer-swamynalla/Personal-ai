@@ -42,10 +42,14 @@ class AgentApplication : Application() {
         registerComponentCallbacks(memoryCallbacks)
         // Load the selected model in the background and keep it in sync with Settings.
         modelLoader.start(appScope)
-        // Keep the agent's reply language in step with the user's setting.
+        // Keep the agent's language, name and form of address in step with Settings.
         appScope.launch {
-            settings.settings.map { it.language }.distinctUntilChanged().collect { lang ->
-                coordinator.config = coordinator.config.copy(language = lang.displayName.substringBefore(" ("))
+            settings.settings.map { Triple(it.language, it.agentName, it.honorific) }.distinctUntilChanged().collect { (lang, name, form) ->
+                coordinator.config = coordinator.config.copy(
+                    language = lang.displayName.substringBefore(" ("),
+                    agentName = name,
+                    honorific = form,
+                )
             }
         }
         // Encrypted conversation memory follows the "Remember conversation" switch. storedSettings

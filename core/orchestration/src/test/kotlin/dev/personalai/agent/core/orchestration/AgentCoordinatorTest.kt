@@ -115,7 +115,7 @@ class AgentCoordinatorTest {
         val device = FakeDevice(launcher)
         val (c) = coordinator(engine, device)
         val memoryField = c.javaClass.getDeclaredField("memory").apply { isAccessible = true }.get(c) as ConversationMemory
-        c.submit("open whatsapp")
+        c.submit("open whatsapp and read my messages")
         advanceUntilIdle()
         assertTrue(device.performed.isEmpty())
         assertTrue(engine.prompts.isEmpty())
@@ -228,7 +228,7 @@ class AgentCoordinatorTest {
         val engine = ScriptedEngine(mutableListOf(tapStatic, tapStatic, tapStatic))
         val device = FakeDevice(chatList) // screen never changes
         val (c) = coordinator(engine, device)
-        c.submit("open chats")
+        c.submit("show me my chats")
         advanceUntilIdle()
         assertEquals(2, device.performed.size)
         assertEquals(2, engine.prompts.size)

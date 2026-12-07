@@ -93,6 +93,10 @@ data class CoordinatorConfig(
     val followUpWindowMillis: Long = 5 * 60_000,
     /** How long a task waits for a model that is still loading. */
     val modelLoadWaitMillis: Long = 60_000,
+    /** The agent's name; also accepted as a spoken prefix ("Mitra, open YouTube"). */
+    val agentName: String = "Mitra",
+    /** How the agent addresses the user, e.g. "Highness". Empty for no form of address. */
+    val honorific: String = "Highness",
 )
 
 /**
@@ -120,6 +124,7 @@ class AgentCoordinator @Inject constructor(
     private val apps: AppCatalog = AppCatalog { emptyList() },
     private val modelPreparer: ModelPreparer = ModelPreparer.None,
     private val journal: TaskJournal = TaskJournal.None,
+    private val quickCommands: QuickCommandRouter = QuickCommandRouter(),
 ) {
     var config = CoordinatorConfig()
 
@@ -175,7 +180,9 @@ class AgentCoordinator @Inject constructor(
             goal = text
         }
         _state.value = AgentRunState(phase = TaskPhase.UNDERSTANDING, goal = goal)
-        job = scope.launch { runTask(request, historyTurns, executed, goal) }
+        // Short commands ("open YouTube") run without the model; follow-up answers never do.
+        val quick = if (pending == null) quickCommands.route(text, config.agentName) else null
+        job = scope.launch { runTask(request, historyTurns, executed, goal, quick) }
         return true
     }
 
@@ -194,6 +201,7 @@ class AgentCoordinator @Inject constructor(
         historyTurns: List<ChatTurn>,
         alreadyExecuted: List<ExecutedStep>,
         goal: String,
+        quick: QuickCommand? = null,
     ) {
         val taskId = UUID.randomUUID().toString()
         val startedAt = clock.nowMillis()
@@ -204,6 +212,27 @@ class AgentCoordinator @Inject constructor(
         var detail: String? = null
         runCatching { journal.begin(filter.redact(goal)) }
         try {
+            if (quick != null) {
+                _state.update { it.copy(outline = listOf(quick.step.description), steps = listOf(StepStatus(quick.step.description, null, StepState.PENDING))) }
+                when (val r = runSteps(listOf(quick.step), executed)) {
+                    is RoundResult.Stop -> {
+                        outcome = r.outcome
+                        detail = r.message
+                        memory.add(r.author, r.message)
+                    }
+                    RoundResult.Continue -> {
+                        outcome = TaskOutcome.COMPLETED
+                        detail = address(quick.doneText)
+                        memory.add(Author.SYSTEM, detail)
+                    }
+                    RoundResult.Replan -> {
+                        outcome = TaskOutcome.FAILED
+                        detail = address("That didn't work: ${_state.value.steps.firstOrNull()?.detail ?: "unknown error"}")
+                        memory.add(Author.SYSTEM, detail)
+                    }
+                }
+                return
+            }
             // Reload the model if it was released to save memory.
             modelPreparer.prepare()
             // A model that is still loading (app start, reload) is worth waiting for briefly.
@@ -227,7 +256,7 @@ class AgentCoordinator @Inject constructor(
                 setPhase(TaskPhase.PLANNING)
                 // The app list helps the first plan pick open_app targets; later rounds see the screen.
                 val hint = if (executed.isEmpty()) appNames else emptyList()
-                val output = planner.plan(request, historyTurns, modelScreen, executed, config.language, hint)
+                val output = planner.plan(request, historyTurns, modelScreen, executed, config.language, hint, persona())
 
                 when (output) {
                     is PlannerOutput.Clarification -> {
@@ -407,7 +436,8 @@ class AgentCoordinator @Inject constructor(
             // Execute.
             setPhase(TaskPhase.EXECUTING)
             updateStep(index, StepState.RUNNING, null)
-            if (performer.availability.value != Availability.Available) {
+            // UI actions need the accessibility service; system actions (intents) do not.
+            if (action.isUiAction && performer.availability.value != Availability.Available) {
                 val msg = availabilityMessage("Action execution", performer.availability.value)
                 updateStep(index, StepState.FAILED, msg)
                 markRemaining(StepState.CANCELLED)
@@ -450,6 +480,16 @@ class AgentCoordinator @Inject constructor(
         }
         return RoundResult.Continue
     }
+
+    /** "Opened YouTube" -> "Opened YouTube, Highness." */
+    private fun address(text: String): String {
+        val base = text.trimEnd('.', ' ')
+        return if (config.honorific.isBlank()) "$base." else "$base, ${config.honorific}."
+    }
+
+    private fun persona(): String =
+        "You are ${config.agentName}, the user's on-device assistant." +
+            (if (config.honorific.isNotBlank()) " Address the user as \"${config.honorific}\" in messages." else "")
 
     /** Names of launchable apps, excluding payment, banking and security-sensitive apps. */
     private fun installedAppNames(): List<String> = try {

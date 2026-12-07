@@ -265,8 +265,8 @@ class WorkflowScenarioTest {
             override fun clear() = Unit
         }
         val c = agent(engine, Phone(null) { now }, preparer = { events += "prepare" }, journal = journal)
-        c.submit("Call 9876543210")
+        c.submit("Remind me to ring 9876543210")
         settle()
-        assertEquals(listOf("begin:Call [number]", "prepare", "end"), events)
+        assertEquals(listOf("begin:Remind me to ring [number]", "prepare", "end"), events)
     }
 }

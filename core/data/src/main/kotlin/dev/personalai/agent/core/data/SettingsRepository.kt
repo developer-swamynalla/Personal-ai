@@ -36,6 +36,10 @@ data class AgentSettings(
     val speakResponses: Boolean = false,
     /** Keep a redacted, encrypted copy of the conversation across restarts. Off by default. */
     val rememberConversation: Boolean = false,
+    /** The agent's name, also accepted as a spoken prefix. */
+    val agentName: String = "Mitra",
+    /** How the agent addresses the user. */
+    val honorific: String = "Highness",
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "agent_settings")
@@ -53,6 +57,8 @@ class SettingsRepository @Inject constructor(
         val gestures = booleanPreferencesKey("allow_coordinate_gestures")
         val speak = booleanPreferencesKey("speak_responses")
         val remember = booleanPreferencesKey("remember_conversation")
+        val agentName = stringPreferencesKey("agent_name")
+        val honorific = stringPreferencesKey("honorific")
     }
 
     /**
@@ -69,6 +75,8 @@ class SettingsRepository @Inject constructor(
                 allowCoordinateGestures = p[Keys.gestures] ?: false,
                 speakResponses = p[Keys.speak] ?: false,
                 rememberConversation = p[Keys.remember] ?: false,
+                agentName = p[Keys.agentName]?.takeIf { it.isNotBlank() } ?: "Mitra",
+                honorific = p[Keys.honorific] ?: "Highness",
             )
         }
 
@@ -85,6 +93,8 @@ class SettingsRepository @Inject constructor(
     suspend fun setAllowCoordinateGestures(enabled: Boolean) = edit { it[Keys.gestures] = enabled }
     suspend fun setSpeakResponses(enabled: Boolean) = edit { it[Keys.speak] = enabled }
     suspend fun setRememberConversation(enabled: Boolean) = edit { it[Keys.remember] = enabled }
+    suspend fun setAgentName(name: String) = edit { it[Keys.agentName] = name.trim().take(24) }
+    suspend fun setHonorific(form: String) = edit { it[Keys.honorific] = form.trim().take(24) }
 
     suspend fun clear() = edit { it.clear() }
 

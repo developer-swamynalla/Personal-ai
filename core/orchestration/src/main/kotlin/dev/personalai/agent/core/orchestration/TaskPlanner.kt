@@ -32,8 +32,9 @@ class TaskPlanner @Inject constructor(
         executed: List<ExecutedStep>,
         language: String,
         installedApps: List<String> = emptyList(),
+        persona: String? = null,
     ): PlannerOutput {
-        val prompt = prompts.planningPrompt(request, history, sanitizedScreen, executed, language, installedApps)
+        val prompt = prompts.planningPrompt(request, history, sanitizedScreen, executed, language, installedApps, persona)
         val first = engine.generate(prompt, GenerationParams())
         return try {
             parser.parse(first)
