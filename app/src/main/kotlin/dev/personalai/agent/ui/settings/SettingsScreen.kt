@@ -1,0 +1,211 @@
+package dev.personalai.agent.ui.settings
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.personalai.agent.core.ai.ModelDescriptor
+import dev.personalai.agent.core.data.AgentLanguage
+import dev.personalai.agent.core.data.ImportState
+import dev.personalai.agent.core.data.ThemeMode
+import dev.personalai.agent.ui.components.PlannedNote
+import dev.personalai.agent.ui.components.ScreenHeader
+import dev.personalai.agent.ui.components.SectionCard
+import dev.personalai.agent.ui.components.StatusPill
+import dev.personalai.agent.ui.components.Tone
+import dev.personalai.agent.ui.components.formatBytes
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var pendingDelete by remember { mutableStateOf<ModelDescriptor?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.importModel(uri)
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 20.dp, end = 20.dp,
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item { ScreenHeader("Settings", "Stored only on this phone") }
+
+        item {
+            SectionCard(title = "AI model", subtitle = "Pick a model file you already have. The app never downloads anything.") {
+                if (state.models.isEmpty()) {
+                    Text("No models installed.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                state.models.forEach { m ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = m.id == state.activeModelId, role = Role.RadioButton, onClick = { viewModel.selectModel(m.id) }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = m.id == state.activeModelId, onClick = null)
+                        Spacer(Modifier.size(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(m.displayName, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "${m.format.runtime} · ${formatBytes(m.sizeBytes)}" + if (m.headerVerified) "" else " · header not verified",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { pendingDelete = m }) { Icon(Icons.Rounded.Delete, contentDescription = "Delete ${m.displayName}") }
+                    }
+                }
+                when (val imp = state.importState) {
+                    is ImportState.Copying -> {
+                        Text("Importing ${imp.fileName}: ${formatBytes(imp.copiedBytes)}" + (imp.totalBytes?.let { " of ${formatBytes(it)}" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                        val total = imp.totalBytes
+                        if (total != null && total > 0) LinearProgressIndicator(progress = { imp.copiedBytes.toFloat() / total }, Modifier.fillMaxWidth())
+                        else LinearProgressIndicator(Modifier.fillMaxWidth())
+                        OutlinedButton(onClick = viewModel::cancelImport) { Text("Cancel import") }
+                    }
+                    is ImportState.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusPill("Import failed", Tone.DANGER); Spacer(Modifier.size(8.dp))
+                        Text(imp.reason, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = viewModel::dismissImportResult) { Text("OK") }
+                    }
+                    is ImportState.Imported -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusPill("Imported", Tone.OK); Spacer(Modifier.size(8.dp))
+                        Text(imp.model.displayName, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = viewModel::dismissImportResult) { Text("OK") }
+                    }
+                    ImportState.Idle -> Unit
+                }
+                Button(
+                    onClick = { picker.launch(arrayOf("*/*")) },
+                    enabled = state.importState !is ImportState.Copying,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Icon(Icons.Rounded.FileOpen, null); Spacer(Modifier.size(8.dp)); Text("Import model file") }
+                PlannedNote(
+                    "Supported files: .gguf (llama.cpp), .task (MediaPipe), .litertlm (LiteRT-LM). A 3B model quantized to 4-bit is about 2 GB. " +
+                        "Running the model arrives in Phase 2; importing and selecting work now.",
+                )
+            }
+        }
+
+        item {
+            SectionCard(title = "Appearance") {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    ThemeMode.entries.forEachIndexed { i, mode ->
+                        SegmentedButton(
+                            selected = state.settings.themeMode == mode,
+                            onClick = { viewModel.setTheme(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+                        ) { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) }
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Language", subtitle = "Language the agent replies in") {
+                AgentLanguage.entries.forEach { lang ->
+                    Row(
+                        Modifier.fillMaxWidth().selectable(state.settings.language == lang, role = Role.RadioButton, onClick = { viewModel.setLanguage(lang) }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = state.settings.language == lang, onClick = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text(lang.displayName)
+                    }
+                }
+                PlannedNote("Telugu replies depend on the model you load. Telugu voice input needs an offline Telugu speech model (Phase 6).")
+            }
+        }
+
+        item {
+            SectionCard(title = "Automation permissions") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Skip approval for medium-risk actions", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Typing drafts, creating calendar entries and similar edits run without asking. " +
+                                "High-risk actions (send, delete, buy, publish) always ask, whatever this is set to.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.size(12.dp))
+                    Switch(checked = state.settings.autoApproveMediumRisk, onCheckedChange = viewModel::setAutoApproveMedium)
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Local memory", subtitle = "Kept in memory only; cleared when the app process ends") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Conversation: ${state.conversationCount} messages", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = viewModel::clearConversation, enabled = state.conversationCount > 0) { Text("Clear") }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Task history: ${state.historyCount} tasks", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = viewModel::clearHistory, enabled = state.historyCount > 0) { Text("Clear") }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Voice") {
+                PlannedNote("Offline speech-to-text and spoken replies arrive in Phase 6. There are no voice settings until then.")
+            }
+        }
+    }
+
+    pendingDelete?.let { m ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete ${m.displayName}?") },
+            text = { Text("Frees ${formatBytes(m.sizeBytes)}. You can import it again later.") },
+            confirmButton = { TextButton(onClick = { viewModel.deleteModel(m.id); pendingDelete = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Keep") } },
+        )
+    }
+}

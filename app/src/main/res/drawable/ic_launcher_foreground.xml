@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Abstract spark: four-point star -->
+    <path android:fillColor="#FF8B9CFF"
+        android:pathData="M54,30 C56,46 62,52 78,54 C62,56 56,62 54,78 C52,62 46,56 30,54 C46,52 52,46 54,30 Z" />
+    <path android:fillColor="#FF5EEAD4"
+        android:pathData="M72,30 C72.8,35 75,37.2 80,38 C75,38.8 72.8,41 72,46 C71.2,41 69,38.8 64,38 C69,37.2 71.2,35 72,30 Z" />
+</vector>
