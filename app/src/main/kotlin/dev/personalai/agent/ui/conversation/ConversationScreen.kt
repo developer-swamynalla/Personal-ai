@@ -1,5 +1,9 @@
 package dev.personalai.agent.ui.conversation
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,6 +28,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -42,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -49,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.personalai.agent.core.memory.Author
 import dev.personalai.agent.core.memory.ConversationMessage
 import dev.personalai.agent.core.orchestration.TaskPhase
+import dev.personalai.agent.core.voice.ListeningState
 import dev.personalai.agent.ui.components.PlannedNote
 import dev.personalai.agent.ui.components.ScreenHeader
 import dev.personalai.agent.ui.components.StatusPill
@@ -59,6 +67,20 @@ fun ConversationScreen(contentPadding: PaddingValues, viewModel: ConversationVie
     val state by viewModel.state.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.startVoice() else viewModel.voicePermissionDenied()
+    }
+    val listening = state.listening is ListeningState.Listening
+    val onMic = {
+        if (listening) {
+            viewModel.stopVoice()
+        } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            viewModel.startVoice()
+        } else {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.lastIndex)
@@ -71,7 +93,7 @@ fun ConversationScreen(contentPadding: PaddingValues, viewModel: ConversationVie
             .imePadding(),
     ) {
         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            ScreenHeader("Agent", "Text requests. Everything runs on this phone.", Modifier.weight(1f))
+            ScreenHeader("Agent", "Type or tap the mic. Everything runs on this phone.", Modifier.weight(1f))
             if (state.messages.isNotEmpty() && !state.run.isRunning) {
                 IconButton(onClick = viewModel::clear) { Icon(Icons.Rounded.DeleteSweep, contentDescription = "Clear conversation") }
             }
@@ -79,6 +101,13 @@ fun ConversationScreen(contentPadding: PaddingValues, viewModel: ConversationVie
 
         AnimatedVisibility(state.run.isRunning, enter = fadeIn() + slideInVertically(), exit = fadeOut()) {
             RunBanner(phase = state.run.phase, goal = state.run.goal, onCancel = viewModel::cancel)
+        }
+
+        (state.listening as? ListeningState.Listening)?.let { l ->
+            VoiceBanner(text = l.partialText.ifBlank { "Listening…" }, actionLabel = "Done", onAction = viewModel::stopVoice)
+        }
+        state.voiceNotice?.let { notice ->
+            VoiceBanner(text = notice, actionLabel = "OK", onAction = viewModel::dismissVoiceNotice)
         }
 
         LazyColumn(
@@ -112,7 +141,16 @@ fun ConversationScreen(contentPadding: PaddingValues, viewModel: ConversationVie
                         if (input.isNotBlank() && viewModel.send(input)) input = ""
                     }),
                 )
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(4.dp))
+                if (!state.run.isRunning) {
+                    IconButton(onClick = onMic) {
+                        Icon(
+                            if (listening) Icons.Rounded.StopCircle else Icons.Rounded.Mic,
+                            contentDescription = if (listening) "Stop listening" else "Speak a request",
+                        )
+                    }
+                }
+                Spacer(Modifier.size(4.dp))
                 if (state.run.isRunning) {
                     FilledIconButton(onClick = viewModel::cancel) { Icon(Icons.Rounded.Stop, contentDescription = "Cancel task") }
                 } else {
@@ -122,6 +160,25 @@ fun ConversationScreen(contentPadding: PaddingValues, viewModel: ConversationVie
                     ) { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send") }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun VoiceBanner(text: String, actionLabel: String, onAction: () -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            OutlinedButton(onClick = onAction) { Text(actionLabel) }
         }
     }
 }

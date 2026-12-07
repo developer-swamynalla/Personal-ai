@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 java {
@@ -16,6 +17,7 @@ kotlin {
 
 dependencies {
     api(project(":core:model"))
+    implementation(project(":core:security"))
     api(libs.kotlinx.coroutines.core)
     implementation(libs.javax.inject)
     // Generates Dagger factories here so the app's Hilt graph can use these classes.

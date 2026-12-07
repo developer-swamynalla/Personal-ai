@@ -46,6 +46,8 @@ import dev.personalai.agent.core.ai.ModelDescriptor
 import dev.personalai.agent.core.data.AgentLanguage
 import dev.personalai.agent.core.data.ImportState
 import dev.personalai.agent.core.data.ThemeMode
+import dev.personalai.agent.core.memory.PersistenceStatus
+import dev.personalai.agent.core.model.Availability
 import dev.personalai.agent.ui.components.PlannedNote
 import dev.personalai.agent.ui.components.ScreenHeader
 import dev.personalai.agent.ui.components.SectionCard
@@ -189,7 +191,7 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
                         Text(lang.displayName)
                     }
                 }
-                PlannedNote("Telugu replies depend on the model you load. Telugu voice input needs an offline Telugu speech model (Phase 6).")
+                PlannedNote("Telugu replies depend on the model you load. Voice uses this language too; see Voice below.")
             }
         }
 
@@ -226,7 +228,23 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
         }
 
         item {
-            SectionCard(title = "Local memory", subtitle = "Kept in memory only; cleared when the app process ends") {
+            SectionCard(title = "Local memory", subtitle = "Stays on this phone") {
+                SwitchRow(
+                    title = "Remember conversation",
+                    body = "Keeps the chat after the app closes, in a file encrypted with an Android Keystore key. " +
+                        "Numbers, emails and payment handles are removed before saving. Turning this off deletes the file and key.",
+                    checked = state.settings.rememberConversation,
+                    onChange = viewModel::setRememberConversation,
+                )
+                if (state.settings.rememberConversation) {
+                    val (label, tone) = when (val p = state.persistence) {
+                        PersistenceStatus.Off -> "Starting…" to Tone.NEUTRAL
+                        is PersistenceStatus.Saved -> "Saved, encrypted (${p.messageCount} messages)" to Tone.OK
+                        is PersistenceStatus.Failed -> "Not saved: ${p.reason}" to Tone.DANGER
+                    }
+                    StatusPill(label, tone)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Conversation: ${state.conversationCount} messages", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     OutlinedButton(onClick = viewModel::clearConversation, enabled = state.conversationCount > 0) { Text("Clear") }
@@ -240,8 +258,23 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
         }
 
         item {
-            SectionCard(title = "Voice") {
-                PlannedNote("Offline speech-to-text and spoken replies arrive in Phase 6. There are no voice settings until then.")
+            SectionCard(title = "Voice", subtitle = "Push-to-talk and spoken replies, ${state.settings.language.displayName}") {
+                VoiceAvailabilityRow("Speech recognition (on-device)", state.voice.input)
+                VoiceAvailabilityRow("Spoken replies (offline voice)", state.voice.output)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = viewModel::checkVoice) { Text("Check again") }
+                    val input = state.voice.input
+                    if (input is Availability.NeedsSetup && input.reason.contains("not installed")) {
+                        Button(onClick = viewModel::downloadSpeechPack) { Text("Download speech pack") }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SwitchRow(
+                    title = "Speak responses",
+                    body = "Reads agent replies aloud using an offline voice only. Numbers and emails are not read out.",
+                    checked = state.settings.speakResponses,
+                    onChange = viewModel::setSpeakResponses,
+                )
             }
         }
     }
@@ -254,5 +287,35 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
             confirmButton = { TextButton(onClick = { viewModel.deleteModel(m.id); pendingDelete = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Keep") } },
         )
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.size(12.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun VoiceAvailabilityRow(label: String, availability: Availability?) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            when (availability) {
+                null -> StatusPill("Checking", Tone.NEUTRAL)
+                Availability.Available -> StatusPill("Ready", Tone.OK)
+                is Availability.NeedsSetup -> StatusPill("Not ready", Tone.WARN)
+                is Availability.NotImplemented -> StatusPill("Planned", Tone.NEUTRAL)
+            }
+        }
+        if (availability is Availability.NeedsSetup) {
+            Text(availability.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

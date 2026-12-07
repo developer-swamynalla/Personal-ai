@@ -83,6 +83,8 @@ dependencies {
     implementation(project(":core:llm"))
     implementation(project(":platform:accessibility"))
     implementation(project(":platform:execution"))
+    implementation(project(":platform:voice"))
+    implementation(project(":core:voice"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

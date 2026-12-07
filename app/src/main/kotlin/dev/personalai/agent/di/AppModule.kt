@@ -8,7 +8,21 @@ import dagger.hilt.components.SingletonComponent
 import dev.personalai.agent.core.ai.InferenceEngine
 import dev.personalai.agent.core.ai.ModelManager
 import dev.personalai.agent.core.data.AndroidModelManager
+import dev.personalai.agent.core.data.KeystoreKeyProvider
 import dev.personalai.agent.core.data.SettingsRepository
+import dev.personalai.agent.core.memory.ConversationKeyProvider
+import dev.personalai.agent.core.memory.ConversationMemory
+import dev.personalai.agent.core.memory.ConversationPersistence
+import dev.personalai.agent.core.memory.ConversationStore
+import dev.personalai.agent.core.memory.EncryptedConversationStore
+import dev.personalai.agent.core.security.SensitiveDataFilter
+import dev.personalai.agent.core.voice.SpeechInput
+import dev.personalai.agent.core.voice.SpeechOutput
+import dev.personalai.agent.platform.voice.OfflineSpeechOutput
+import dev.personalai.agent.platform.voice.OnDeviceSpeechInput
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import dev.personalai.agent.core.model.ActionPerformer
 import dev.personalai.agent.core.model.Clock
 import dev.personalai.agent.core.model.ScreenReader
@@ -55,6 +69,20 @@ object AppProvidesModule {
     @Singleton
     fun activeModelLoader(models: ModelManager, engine: InferenceEngine): ActiveModelLoader = ActiveModelLoader(models, engine)
 
+    /** Encrypted conversation file. noBackupFilesDir: never included in any backup. */
+    @Provides
+    @Singleton
+    fun conversationStore(@ApplicationContext context: Context, keys: ConversationKeyProvider): ConversationStore =
+        EncryptedConversationStore(File(context.noBackupFilesDir, "memory/conversation.bin"), keys)
+
+    @Provides
+    @Singleton
+    fun conversationPersistence(
+        memory: ConversationMemory,
+        store: ConversationStore,
+        filter: SensitiveDataFilter,
+    ): ConversationPersistence = ConversationPersistence(memory, store, filter, Dispatchers.IO)
+
     @Provides
     @Singleton
     @Named(SettingsRepository.APP_SCOPE)
@@ -78,4 +106,13 @@ abstract class AppBindsModule {
 
     @Binds
     abstract fun modelManager(impl: AndroidModelManager): ModelManager
+
+    @Binds
+    abstract fun conversationKeys(impl: KeystoreKeyProvider): ConversationKeyProvider
+
+    @Binds
+    abstract fun speechInput(impl: OnDeviceSpeechInput): SpeechInput
+
+    @Binds
+    abstract fun speechOutput(impl: OfflineSpeechOutput): SpeechOutput
 }

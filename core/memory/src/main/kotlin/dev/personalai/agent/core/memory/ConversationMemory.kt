@@ -27,8 +27,8 @@ data class ConversationMessage(
 )
 
 /**
- * Short-term conversational context. Held in memory only and bounded; it is cleared when the
- * process dies or the user clears it. Persistent, encrypted history is planned for Phase 6.
+ * Conversational context, bounded to [MAX_MESSAGES]. Held in memory; when the user turns on
+ * "Remember conversation", [ConversationPersistence] also keeps a redacted, encrypted copy on disk.
  */
 @Singleton
 class ConversationMemory @Inject constructor(private val clock: Clock) {
@@ -46,6 +46,14 @@ class ConversationMemory @Inject constructor(private val clock: Clock) {
     /** The last [count] user/agent turns, for model context. System status lines are excluded. */
     fun recentTurns(count: Int): List<ConversationMessage> =
         _messages.value.filter { it.author != Author.SYSTEM }.takeLast(count)
+
+    /** Replaces the contents with [saved] (restored from disk). New ids continue after them. */
+    fun restore(saved: List<ConversationMessage>) {
+        val kept = saved.takeLast(MAX_MESSAGES)
+        val renumbered = kept.mapIndexed { i, m -> m.copy(id = i + 1L) }
+        nextId.set(renumbered.size + 1L)
+        _messages.value = renumbered
+    }
 
     fun clear() {
         _messages.value = emptyList()

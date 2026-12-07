@@ -2,7 +2,11 @@ package dev.personalai.agent
 
 import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
+import dev.personalai.agent.core.data.AgentLanguage
 import dev.personalai.agent.core.data.SettingsRepository
+import dev.personalai.agent.core.memory.ConversationPersistence
+import dev.personalai.agent.core.voice.VoiceCommandManager
+import dev.personalai.agent.core.voice.VoiceLanguage
 import dev.personalai.agent.core.llm.ActiveModelLoader
 import dev.personalai.agent.core.orchestration.AgentCoordinator
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +22,8 @@ class AgentApplication : Application() {
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var coordinator: AgentCoordinator
     @Inject lateinit var modelLoader: ActiveModelLoader
+    @Inject lateinit var persistence: ConversationPersistence
+    @Inject lateinit var voice: VoiceCommandManager
     @Inject @field:Named(SettingsRepository.APP_SCOPE) lateinit var appScope: CoroutineScope
 
     override fun onCreate() {
@@ -30,5 +36,17 @@ class AgentApplication : Application() {
                 coordinator.config = coordinator.config.copy(language = lang.displayName.substringBefore(" ("))
             }
         }
+        // Encrypted conversation memory follows the "Remember conversation" switch. storedSettings
+        // (not the StateFlow) so the default "off" shown before DataStore loads never deletes the file.
+        persistence.start(appScope, settings.storedSettings.map { it.rememberConversation })
+        // Read new agent replies aloud when "Speak responses" is on.
+        voice.startSpeaking(appScope, settings.storedSettings.map { it.speakResponses }) {
+            settings.settings.value.language.toVoiceLanguage()
+        }
     }
+}
+
+fun AgentLanguage.toVoiceLanguage(): VoiceLanguage = when (this) {
+    AgentLanguage.ENGLISH -> VoiceLanguage.ENGLISH
+    AgentLanguage.TELUGU -> VoiceLanguage.TELUGU
 }

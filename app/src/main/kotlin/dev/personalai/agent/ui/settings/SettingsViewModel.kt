@@ -22,7 +22,15 @@ import dev.personalai.agent.core.data.ImportState
 import dev.personalai.agent.core.data.SettingsRepository
 import dev.personalai.agent.core.data.ThemeMode
 import dev.personalai.agent.core.memory.ConversationMemory
+import dev.personalai.agent.core.memory.ConversationPersistence
+import dev.personalai.agent.core.memory.PersistenceStatus
 import dev.personalai.agent.core.memory.TaskHistory
+import dev.personalai.agent.core.model.Availability
+import dev.personalai.agent.core.voice.SpeechOutput
+import dev.personalai.agent.platform.voice.OnDeviceSpeechInput
+import dev.personalai.agent.toVoiceLanguage
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +48,14 @@ data class SettingsUiState(
     val historyCount: Int = 0,
     val engine: EngineState = EngineState.NoModel,
     val selfTest: SelfTestState = SelfTestState.Idle,
+    val voice: VoiceStatus = VoiceStatus(),
+    val persistence: PersistenceStatus = PersistenceStatus.Off,
+)
+
+/** Real results from the phone's recognizer and TTS engine; null while being checked. */
+data class VoiceStatus(
+    val input: Availability? = null,
+    val output: Availability? = null,
 )
 
 sealed interface SelfTestState {
@@ -56,23 +72,65 @@ class SettingsViewModel @Inject constructor(
     private val memory: ConversationMemory,
     private val history: TaskHistory,
     private val engine: LlamaCppEngine,
+    private val speechInput: OnDeviceSpeechInput,
+    private val speechOutput: SpeechOutput,
+    persistence: ConversationPersistence,
 ) : ViewModel() {
 
     private val selfTest = MutableStateFlow<SelfTestState>(SelfTestState.Idle)
+    private val voiceStatus = MutableStateFlow(VoiceStatus())
 
     val state: StateFlow<SettingsUiState> = combine(
         repo.settings,
         combine(models.installedModels, models.activeModelId, models.importState) { m, a, i -> Triple(m, a, i) },
         memory.messages,
         history.records,
-        combine(engine.state, selfTest) { e, t -> e to t },
-    ) { s, (m, a, i), msgs, recs, (e, t) -> SettingsUiState(s, m, a, i, msgs.size, recs.size, e, t) }
+        combine(engine.state, selfTest, voiceStatus, persistence.status) { e, t, v, p -> Extra(e, t, v, p) },
+    ) { s, (m, a, i), msgs, recs, x ->
+        SettingsUiState(s, m, a, i, msgs.size, recs.size, x.engine, x.selfTest, x.voice, x.persistence)
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
     private var importJob: Job? = null
 
+    private data class Extra(
+        val engine: EngineState,
+        val selfTest: SelfTestState,
+        val voice: VoiceStatus,
+        val persistence: PersistenceStatus,
+    )
+
     init {
         viewModelScope.launch { models.refresh() }
+        // Re-check voice support whenever the language changes.
+        viewModelScope.launch {
+            repo.settings.map { it.language }.distinctUntilChanged().collect { checkVoice() }
+        }
+    }
+
+    fun checkVoice() {
+        viewModelScope.launch {
+            val lang = repo.settings.value.language.toVoiceLanguage()
+            voiceStatus.value = VoiceStatus()
+            voiceStatus.value = VoiceStatus(
+                input = speechInput.availability(lang),
+                output = speechOutput.availability(lang),
+            )
+        }
+    }
+
+    /** Asks the system speech service to download the offline pack for the current language. */
+    fun downloadSpeechPack() {
+        speechInput.requestLanguageDownload(repo.settings.value.language.toVoiceLanguage())
+        checkVoice()
+    }
+
+    fun setSpeakResponses(enabled: Boolean) {
+        viewModelScope.launch { repo.setSpeakResponses(enabled) }
+    }
+
+    fun setRememberConversation(enabled: Boolean) {
+        viewModelScope.launch { repo.setRememberConversation(enabled) }
     }
 
     fun setTheme(mode: ThemeMode) {

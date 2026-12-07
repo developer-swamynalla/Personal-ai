@@ -11,6 +11,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.personalai.agent.core.security.GatePreferences
 import dev.personalai.agent.core.security.GatePreferencesProvider
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -33,6 +34,8 @@ data class AgentSettings(
     val autoApproveMediumRisk: Boolean = false,
     val allowCoordinateGestures: Boolean = false,
     val speakResponses: Boolean = false,
+    /** Keep a redacted, encrypted copy of the conversation across restarts. Off by default. */
+    val rememberConversation: Boolean = false,
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "agent_settings")
@@ -49,9 +52,15 @@ class SettingsRepository @Inject constructor(
         val autoMedium = booleanPreferencesKey("auto_approve_medium")
         val gestures = booleanPreferencesKey("allow_coordinate_gestures")
         val speak = booleanPreferencesKey("speak_responses")
+        val remember = booleanPreferencesKey("remember_conversation")
     }
 
-    val settings: StateFlow<AgentSettings> = context.settingsStore.data
+    /**
+     * Settings as stored, without a placeholder first value. Use this for anything that acts on
+     * a setting (e.g. deleting saved data when a switch is off), so the defaults shown before
+     * DataStore has loaded never trigger it.
+     */
+    val storedSettings: Flow<AgentSettings> = context.settingsStore.data
         .map { p ->
             AgentSettings(
                 themeMode = p[Keys.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
@@ -59,9 +68,11 @@ class SettingsRepository @Inject constructor(
                 autoApproveMediumRisk = p[Keys.autoMedium] ?: false,
                 allowCoordinateGestures = p[Keys.gestures] ?: false,
                 speakResponses = p[Keys.speak] ?: false,
+                rememberConversation = p[Keys.remember] ?: false,
             )
         }
-        .stateIn(scope, SharingStarted.Eagerly, AgentSettings())
+
+    val settings: StateFlow<AgentSettings> = storedSettings.stateIn(scope, SharingStarted.Eagerly, AgentSettings())
 
     override fun current(): GatePreferences = GatePreferences(
         autoApproveMediumRisk = settings.value.autoApproveMediumRisk,
@@ -73,6 +84,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setAutoApproveMediumRisk(enabled: Boolean) = edit { it[Keys.autoMedium] = enabled }
     suspend fun setAllowCoordinateGestures(enabled: Boolean) = edit { it[Keys.gestures] = enabled }
     suspend fun setSpeakResponses(enabled: Boolean) = edit { it[Keys.speak] = enabled }
+    suspend fun setRememberConversation(enabled: Boolean) = edit { it[Keys.remember] = enabled }
 
     suspend fun clear() = edit { it.clear() }
 
