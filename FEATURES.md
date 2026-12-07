@@ -22,7 +22,25 @@ the app says so on screen and refuses to act; it never pretends.
 | Zero-network: permissions stripped, build-time check, runtime check | ⚠️ | |
 | No cloud backup / device transfer | ✅ | Manifest + data extraction rules |
 
-## Phase 2: on-device model (this build)
+## Phase 3: accessibility screen reading (this build)
+
+| Feature | Status | Notes |
+|---|---|---|
+| Accessibility service with clear user-facing description | ⚠️ | Compiled against Android framework classes; not run on a device |
+| Node tree → structured `ScreenSnapshot` (text, type, ids, bounds, flags) | 🧪 | |
+| Element types: button, text field, switch, checkbox, list, tab, menu, image, text | 🧪 | |
+| Tappable rows labelled from their children | 🧪 | |
+| Visible-only, clipped to screen, capped tree size, nodes released | 🧪 | |
+| Password text never captured (including into parent rows) | 🧪 | |
+| Protected apps and locked device never traversed | 🧪 | Decided from package name and keyguard before reading content |
+| Non-application windows (system overlays, IME) treated as unknown → gate blocks | 🧪 | |
+| Screen title from window title or top text | 🧪 | |
+| Live foreground-app tracking; wait-until-settled after actions | ⚠️ | |
+| Dashboard/Security: real on/off status and a button to the system setting | ⚠️ | |
+| Monitor: current app and last-capture summary (no content stored) | ⚠️ | |
+| How well real apps expose their UI (WhatsApp, YouTube, Settings…) | 🔜 needs device | Some apps hide nodes or draw custom UIs |
+
+## Phase 2: on-device model
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -34,7 +52,7 @@ the app says so on screen and refuses to act; it never pretends.
 | Selected model loads automatically, reloads on change, unloads on delete | ⚠️ | |
 | Settings → Model test: real output, JSON validity, measured tokens/s | ⚠️ | |
 | Offline question answering in the Agent screen | ⚠️ | Depends on the model you load |
-| Task planning shown in the Execution monitor | ⚠️ | Tasks stop at the first device action until Phases 3–4 |
+| Task planning shown in the Execution monitor | ⚠️ | Tasks stop at the first device action until Phase 4 |
 | Plan quality and speed with a real 3B model on a phone | 🔜 needs device | Expect roughly 10–30 s per planning round on CPU; Phase 8 adds prompt caching |
 | .task / .litertlm runtimes | ❌ not planned | You chose llama.cpp; these files import but show "use a .gguf model" |
 
@@ -61,10 +79,9 @@ the app says so on screen and refuses to act; it never pretends.
 
 | Feature | Phase |
 |---|---|
-| Accessibility service: node tree → `ScreenSnapshot`, live UI change tracking | 3 |
 | Intent routing: open apps by name, settings screens, dialer, URLs, share, calendar, alarms | 4 |
 | Accessibility actions: tap, type, scroll, back/home; coordinate gestures only when allowed | 4 |
-| Protected-window signals from the accessibility layer (secure windows, keyguard) | 3/5 |
+| More protected-window signals and testing against real banking/payment apps | 5 |
 | Security testing against real banking/payment apps (by observation only) | 5 |
 | Offline speech-to-text (English, Telugu where a model exists) and spoken replies | 6 |
 | Persistent, encrypted conversation memory (Android Keystore) | 6 |

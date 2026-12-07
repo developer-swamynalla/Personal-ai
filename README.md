@@ -4,7 +4,7 @@ A private, on-device assistant that will operate an Android phone from natural-l
 requests. All reasoning runs locally, the app has **no network permission**, and every
 risky action needs your explicit approval.
 
-**Status: Phase 2 of 8 (foundation, UI, on-device model via llama.cpp).** See [FEATURES.md](FEATURES.md) for exactly what
+**Status: Phase 3 of 8 (foundation, UI, on-device model via llama.cpp, accessibility screen reading).** See [FEATURES.md](FEATURES.md) for exactly what
 works today and what is planned. Nothing in the app simulates a capability it doesn't have.
 
 ## Build and run (Android Studio)
@@ -20,6 +20,9 @@ for arm64 and x86_64, which takes several minutes.
 4. Copy a GGUF model to the phone (e.g. `Qwen2.5-3B-Instruct-Q4_K_M.gguf`, about 2 GB), then
    Settings → Import model file. It loads automatically. Settings → Run model test shows real
    output and tokens/second.
+5. Turn on the agent in Android Settings → Accessibility → Personal Agent (the Dashboard has a
+   button that opens that page). On Android 13+ you may first need App info → ⋮ → Allow
+   restricted settings, because the app was not installed from a store.
 
 Command line:
 
@@ -44,8 +47,8 @@ This project was written in an environment that can reach Maven Central but not 
 Maven repository, so:
 
 - **Compiled and tested there:** all pure-Kotlin core modules (`core:model`, `core:security`,
-  `core:ai`, `core:memory`, `core:orchestration`): 63 unit tests pass, and Dagger code
-  generation for them runs. `core:data`, `core:llm`'s Kotlin, the DI module and the platform
+  `core:ai`, `core:memory`, `core:orchestration`, `core:perception`): 73 unit tests pass, and Dagger code
+  generation for them runs. `core:data`, `core:llm`'s Kotlin, `platform:accessibility`, the DI module and the platform
   bindings were also compiled against the Android 16 framework classes.
 - **Native bridge:** `llama_jni.cpp` was compiled against llama.cpp v1.1.1 for Linux x86_64 and
   run from the JVM with a tiny random-weight GGUF (real Qwen2 tokenizer): model load, chat
@@ -79,11 +82,26 @@ core/data     (Android)   SettingsRepository (DataStore), AndroidModelManager (S
                           DeviceStatusRepository, LocalDataEraser
 core/llm      (Android)   llama.cpp JNI bridge (src/main/cpp), LlamaCppEngine, JsonGrammar,
                           ActiveModelLoader
+core/perception  (JVM)    UIHierarchyParser, ElementDetector, ScreenAnalyzer, NodeView
+platform/accessibility    AgentAccessibilityService, AccessibilityController (ScreenReader),
+               (Android)  AndroidNodeView
 ```
 
 Agent logic lives in plain Kotlin modules behind ports, so it is unit-testable without a
 device. Android adapters plug into those ports: llama.cpp inference (Phase 2, done),
-accessibility perception (Phase 3) and intent/gesture execution (Phase 4).
+accessibility perception (Phase 3, done) and intent/gesture execution (Phase 4).
+
+### Screen perception
+
+- The accessibility service only tracks which app is in front. It reads a window's content
+  when the agent asks during a task, never in the background.
+- Before reading anything it checks the app and the lock screen: payment, banking, password
+  manager and system security apps, and a locked device, are never traversed at all.
+- The parser keeps visible, labelled or interactive elements (max 600 nodes / 200 elements),
+  clips them to the screen, gives tappable list rows their children's text ("Rahul · See you
+  tomorrow"), and never captures password-field text.
+- After each action the agent waits until the UI stops changing (300 ms quiet, up to 2.5 s)
+  before verifying.
 
 ### On-device model
 

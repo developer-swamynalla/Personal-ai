@@ -39,7 +39,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.personalai.agent.core.memory.TaskOutcome
+import dev.personalai.agent.ui.components.OpenAccessibilitySettingsButton
 import dev.personalai.agent.ui.components.SectionCard
+import dev.personalai.agent.core.model.Availability
 import dev.personalai.agent.ui.components.StatusPill
 import dev.personalai.agent.ui.components.StatusRow
 import dev.personalai.agent.ui.components.Tone
@@ -79,7 +81,9 @@ fun DashboardScreen(
                 StatusRow(Icons.Rounded.Memory, "On-device model", state.activeModelName?.let { "Selected: $it. ${model.detail}" } ?: model.detail, model.pill, model.tone)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val p = state.perception.toStatus("Reading the active app's interface.")
-                StatusRow(Icons.Rounded.Visibility, "Accessibility service", p.detail, p.pill, p.tone)
+                val setupAction: (@Composable () -> Unit)? =
+                    if (state.perception is Availability.NeedsSetup) { { OpenAccessibilitySettingsButton() } } else null
+                StatusRow(Icons.Rounded.Visibility, "Accessibility service", p.detail, p.pill, p.tone, action = setupAction)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val x = state.execution.toStatus("Opening apps and performing actions.")
                 StatusRow(Icons.Rounded.TouchApp, "Action execution", x.detail, x.pill, x.tone)

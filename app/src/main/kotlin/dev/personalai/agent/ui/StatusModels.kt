@@ -22,7 +22,7 @@ fun EngineState.toStatus(installedModels: Int): StatusText = when (this) {
 }
 
 fun Availability.toStatus(readyText: String): StatusText = when (this) {
-    Availability.Available -> StatusText("Active", readyText, Tone.OK)
-    is Availability.NeedsSetup -> StatusText("Set up", reason, Tone.WARN)
+    Availability.Available -> StatusText("On", readyText, Tone.OK)
+    is Availability.NeedsSetup -> StatusText("Off", reason, Tone.WARN)
     is Availability.NotImplemented -> StatusText("Phase $plannedPhase", "Planned for Phase $plannedPhase. Not in this build.", Tone.NEUTRAL)
 }

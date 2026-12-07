@@ -15,7 +15,7 @@ import dev.personalai.agent.core.model.ScreenReader
 import dev.personalai.agent.core.orchestration.AgentCoordinator
 import dev.personalai.agent.core.security.GatePreferencesProvider
 import dev.personalai.agent.platform.NotYetAvailableActionPerformer
-import dev.personalai.agent.platform.NotYetAvailableScreenReader
+import dev.personalai.agent.platform.accessibility.AccessibilityController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,7 +67,7 @@ abstract class AppBindsModule {
 
     @Binds
     @Singleton
-    abstract fun screenReader(impl: NotYetAvailableScreenReader): ScreenReader
+    abstract fun screenReader(impl: AccessibilityController): ScreenReader
 
     @Binds
     @Singleton

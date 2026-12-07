@@ -68,11 +68,19 @@ fun ExecutionMonitorScreen(contentPadding: PaddingValues, viewModel: ExecutionMo
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Current app: ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        run.currentApp ?: when (state.perception) {
+                        run.currentApp ?: state.foregroundApp ?: when (state.perception) {
                             Availability.Available -> "unknown"
-                            else -> "needs the accessibility service (Phase 3)"
+                            else -> "turn on the accessibility service to see this"
                         },
                         style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                state.lastCapture?.let { c ->
+                    Text(
+                        if (c.readable) "Last screen read: ${c.packageName}, ${c.elementCount} elements"
+                        else "Last screen read: ${c.packageName.ifEmpty { "unknown app" }}, not read (protected or locked)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (run.isRunning) {
@@ -135,10 +143,8 @@ fun ExecutionMonitorScreen(contentPadding: PaddingValues, viewModel: ExecutionMo
             }
         }
 
-        if (state.perception !is Availability.Available) {
-            item {
-                PlannedNote("Screen reading (Phase 3) and action execution (Phase 4) are not in this build, so tasks stop before acting. Every step and its reason are still shown here.")
-            }
+        item {
+            PlannedNote("Action execution (Phase 4) is not in this build, so tasks stop before their first action. Every step and its reason are still shown here.")
         }
     }
 }

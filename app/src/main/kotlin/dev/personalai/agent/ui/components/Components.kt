@@ -183,3 +183,18 @@ fun formatBytes(bytes: Long): String {
     while (value >= 1024 && i < units.lastIndex) { value /= 1024; i++ }
     return if (value >= 100) "%.0f %s".format(value, units[i]) else "%.1f %s".format(value, units[i])
 }
+
+/** Opens the system Accessibility settings, where the user turns the agent's service on or off. */
+@Composable
+fun OpenAccessibilitySettingsButton(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.material3.OutlinedButton(
+        modifier = modifier,
+        onClick = {
+            context.startActivity(
+                android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        },
+    ) { Text("Open Accessibility settings") }
+}

@@ -77,7 +77,8 @@ data class AgentRunState(
 data class CoordinatorConfig(
     val maxRounds: Int = 8,
     val actionTimeoutMillis: Long = 15_000,
-    val settleDelayMillis: Long = 700,
+    val settleDelayMillis: Long = 400,
+    val settleMaxWaitMillis: Long = 2_500,
     val maxConsecutiveFailures: Int = 2,
     val historyTurns: Int = 6,
     val language: String = "English",
@@ -356,6 +357,7 @@ class AgentCoordinator @Inject constructor(
             // Verify.
             setPhase(TaskPhase.VERIFYING)
             delay(config.settleDelayMillis)
+            if (screenReader.availability.value == Availability.Available) screenReader.awaitSettled(config.settleMaxWaitMillis)
             val after = captureScreen()
             when (val v = verifier.verify(step, before, after)) {
                 is Verification.Verified -> {

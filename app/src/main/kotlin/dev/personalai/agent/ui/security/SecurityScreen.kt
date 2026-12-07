@@ -41,6 +41,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.personalai.agent.core.security.SecurityPolicy
+import dev.personalai.agent.ui.components.OpenAccessibilitySettingsButton
 import dev.personalai.agent.ui.components.ScreenHeader
 import dev.personalai.agent.ui.components.SectionCard
 import dev.personalai.agent.ui.components.StatusRow
@@ -73,7 +74,10 @@ fun SecurityScreen(contentPadding: PaddingValues, viewModel: SecurityViewModel =
         item {
             SectionCard(title = "Permissions") {
                 val a = state.perception.toStatus("Enabled in system settings.")
-                StatusRow(Icons.Rounded.AccessibilityNew, "Accessibility service", a.detail, a.pill, a.tone)
+                StatusRow(
+                    Icons.Rounded.AccessibilityNew, "Accessibility service", a.detail, a.pill, a.tone,
+                    action = { OpenAccessibilitySettingsButton() },
+                )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 StatusRow(
                     Icons.Rounded.Mic, "Microphone",

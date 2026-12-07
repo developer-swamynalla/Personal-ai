@@ -27,6 +27,12 @@ interface ScreenReader {
      * unavailable). Callers must treat null as "unknown", never as "safe".
      */
     suspend fun capture(): ScreenSnapshot?
+
+    /**
+     * Suspends until the UI stops changing (no window events for a short quiet period) or
+     * [maxWaitMillis] passes. Used before verifying a step. Default: returns immediately.
+     */
+    suspend fun awaitSettled(maxWaitMillis: Long) {}
 }
 
 /** Result of executing a single action on the device. */

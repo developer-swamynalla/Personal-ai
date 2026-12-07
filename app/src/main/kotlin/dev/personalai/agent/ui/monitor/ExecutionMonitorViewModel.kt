@@ -6,7 +6,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.personalai.agent.core.memory.TaskHistory
 import dev.personalai.agent.core.memory.TaskRecord
 import dev.personalai.agent.core.model.Availability
-import dev.personalai.agent.core.model.ScreenReader
+import dev.personalai.agent.platform.accessibility.AccessibilityController
+import dev.personalai.agent.platform.accessibility.CaptureSummary
 import dev.personalai.agent.core.orchestration.AgentCoordinator
 import dev.personalai.agent.core.orchestration.AgentRunState
 import dev.personalai.agent.core.security.ConfirmationManager
@@ -22,6 +23,8 @@ data class MonitorState(
     val pending: List<ConfirmationRequest> = emptyList(),
     val history: List<TaskRecord> = emptyList(),
     val perception: Availability = Availability.NotImplemented(3),
+    val foregroundApp: String? = null,
+    val lastCapture: CaptureSummary? = null,
 )
 
 @HiltViewModel
@@ -29,11 +32,17 @@ class ExecutionMonitorViewModel @Inject constructor(
     private val coordinator: AgentCoordinator,
     private val confirmations: ConfirmationManager,
     history: TaskHistory,
-    screenReader: ScreenReader,
+    accessibility: AccessibilityController,
 ) : ViewModel() {
     val state: StateFlow<MonitorState> =
-        combine(coordinator.state, confirmations.requests, history.records, screenReader.availability) { r, p, h, a ->
-            MonitorState(r, p, h, a)
+        combine(
+            coordinator.state,
+            confirmations.requests,
+            history.records,
+            accessibility.availability,
+            combine(accessibility.foregroundPackage, accessibility.lastCapture) { f, c -> f to c },
+        ) { r, p, h, a, (f, c) ->
+            MonitorState(r, p, h, a, f, c)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonitorState())
 
     fun cancel() = coordinator.cancel()

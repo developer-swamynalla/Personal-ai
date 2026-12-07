@@ -172,8 +172,9 @@ private fun EmptyConversation(engineReady: Boolean) {
             PlannedNote("No model is loaded yet. Import a .gguf model in Settings; until then the app replies with a status message, not AI.")
         }
         PlannedNote(
-            "This build can answer questions and plan tasks on-device. Reading the screen (Phase 3) and acting in apps " +
-                "(Phase 4) are not in this build, so device tasks stop at the first action and say why. Voice arrives in Phase 6.",
+            "This build answers questions and plans tasks on-device, and reads the current screen when the accessibility " +
+                "service is on. Acting in apps (Phase 4) is not in this build yet, so device tasks stop at the first action and say why. " +
+                "Voice arrives in Phase 6.",
         )
     }
 }
