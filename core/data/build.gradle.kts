@@ -6,7 +6,12 @@ plugins {
 
 android {
     namespace = "dev.personalai.agent.core.data"
-    compileSdk = 37
+    // Compose 1.13 needs Android API 37.1+; 37.2 is the current minor release.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         minSdk = 29
