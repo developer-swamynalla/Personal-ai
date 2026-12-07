@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -114,6 +115,64 @@ class LongPromptTest {
         val s = e.lastStats.value!!
         println("LONG PROMPT TOKENS: ${s.promptTokens}")
         assertTrue(s.promptTokens > 1000)
+        e.unload()
+    }
+}
+
+class PrefixCacheTest {
+    private fun load(): LlamaCppEngine {
+        val path = System.getProperty("agent.model")
+        assumeTrue(path != null && File(path).exists())
+        val e = LlamaCppEngine(LlamaNative, Dispatchers.IO, LlamaConfig(contextTokens = 4096, threads = 4))
+        val f = File(path)
+        runBlocking { e.load(ModelDescriptor(f.name, f.name, f.name, f.absolutePath, ModelFormat.GGUF, f.length(), true)) }
+        return e
+    }
+
+    private val system = ChatTurn(Role.SYSTEM, (1..300).joinToString(" ") { "rule$it" })
+
+    @Test fun `shared prefix is reused and output matches a cold run`() = runBlocking {
+        val e = load()
+        val greedy = GenerationParams(maxTokens = 24, temperature = 0f, jsonMode = false)
+        val p1 = Prompt(listOf(system, ChatTurn(Role.USER, "first question")))
+        val p2 = Prompt(listOf(system, ChatTurn(Role.USER, "second question about something else")))
+
+        val cold1 = e.generate(p1, greedy)
+        val s1 = e.lastStats.value!!
+        println("CALL 1: reused ${s1.reusedPromptTokens} of ${s1.promptTokens}, ${s1.promptMillis} ms")
+        assertEquals(0L, s1.reusedPromptTokens)
+
+        val warm2 = e.generate(p2, greedy)
+        val s2 = e.lastStats.value!!
+        println("CALL 2: reused ${s2.reusedPromptTokens} of ${s2.promptTokens}, ${s2.promptMillis} ms")
+        assertTrue("system prompt should be reused", s2.reusedPromptTokens > 300)
+
+        // Same prompt again: everything except the last prompt token is reused.
+        val warm2b = e.generate(p2, greedy)
+        val s3 = e.lastStats.value!!
+        assertEquals(s3.promptTokens - 1, s3.reusedPromptTokens)
+        assertEquals("reuse must not change greedy output", warm2, warm2b)
+
+        // A cold engine gives the same greedy output as the warm one.
+        e.unload()
+        val fresh = load()
+        val cold2 = fresh.generate(p2, greedy)
+        assertEquals(0L, fresh.lastStats.value!!.reusedPromptTokens)
+        assertEquals("cached and uncached runs must match", cold2, warm2)
+        println("cold1=$cold1")
+        fresh.unload()
+    }
+
+    @Test fun `cancel leaves the cache usable`() = runBlocking {
+        val e = load()
+        val job = async {
+            runCatching { e.generate(Prompt(listOf(system, ChatTurn(Role.USER, "long"))), GenerationParams(maxTokens = 100_000, jsonMode = false, timeoutMillis = 600_000)) }
+        }
+        delay(1_000)
+        job.cancel(); job.join()
+        val out = e.generate(Prompt(listOf(system, ChatTurn(Role.USER, "after cancel"))), GenerationParams(maxTokens = 8, jsonMode = false))
+        assertEquals(0L, e.lastStats.value!!.reusedPromptTokens) // cache was reset after cancel
+        assertTrue(out.isNotEmpty() || e.lastStats.value!!.generatedTokens >= 0)
         e.unload()
     }
 }

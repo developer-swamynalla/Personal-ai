@@ -15,6 +15,11 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_shared")
+                // Optional: build only for newer ARM cores (dot-product / int8 matmul instructions),
+                // e.g. -Pagent.armArch=armv8.2-a+dotprod+fp16. Faster on those phones, but the app
+                // then crashes on older cores (Cortex-A53/A55 without dotprod). Default: baseline ARMv8.
+                // See docs/PERFORMANCE.md.
+                (project.findProperty("agent.armArch") as String?)?.let { arguments += "-DGGML_CPU_ARM_ARCH=$it" }
                 cppFlags += listOf("-O3")
             }
         }

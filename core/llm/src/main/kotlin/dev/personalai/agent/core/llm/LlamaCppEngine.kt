@@ -30,8 +30,12 @@ data class GenerationStats(
     val generatedTokens: Long,
     val promptMillis: Long,
     val generationMillis: Long,
+    /** Prompt tokens taken from the KV cache of the previous call instead of being re-read. */
+    val reusedPromptTokens: Long = 0,
 ) {
-    val promptTokensPerSecond: Double get() = if (promptMillis > 0) promptTokens * 1000.0 / promptMillis else 0.0
+    /** Prompt tokens actually read this call (the rest came from the cache). */
+    val processedPromptTokens: Long get() = promptTokens - reusedPromptTokens
+    val promptTokensPerSecond: Double get() = if (promptMillis > 0) processedPromptTokens * 1000.0 / promptMillis else 0.0
     val generationTokensPerSecond: Double get() = if (generationMillis > 0) generatedTokens * 1000.0 / generationMillis else 0.0
 }
 
@@ -122,8 +126,8 @@ class LlamaCppEngine(
                 } catch (e: IllegalStateException) {
                     throw InferenceUnavailableException(e.message ?: "The model failed.")
                 }
-                backend.lastStats(h).takeIf { it.size == 4 }?.let {
-                    _lastStats.value = GenerationStats(it[0], it[1], it[2], it[3])
+                backend.lastStats(h).takeIf { it.size >= 4 }?.let {
+                    _lastStats.value = GenerationStats(it[0], it[1], it[2], it[3], it.getOrElse(4) { 0L })
                 }
                 text ?: throw InferenceUnavailableException("Generation was stopped.")
             } finally {

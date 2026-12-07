@@ -15,6 +15,10 @@ import dev.personalai.agent.core.memory.ConversationMemory
 import dev.personalai.agent.core.memory.ConversationPersistence
 import dev.personalai.agent.core.memory.ConversationStore
 import dev.personalai.agent.core.memory.EncryptedConversationStore
+import dev.personalai.agent.core.memory.FileTaskJournal
+import dev.personalai.agent.core.memory.TaskJournal
+import dev.personalai.agent.core.orchestration.ModelPreparer
+import dev.personalai.agent.core.orchestration.ModelResidency
 import dev.personalai.agent.core.security.SensitiveDataFilter
 import dev.personalai.agent.core.voice.SpeechInput
 import dev.personalai.agent.core.voice.SpeechOutput
@@ -76,6 +80,24 @@ object AppProvidesModule {
     @Singleton
     fun conversationStore(@ApplicationContext context: Context, keys: ConversationKeyProvider): ConversationStore =
         EncryptedConversationStore(File(context.noBackupFilesDir, "memory/conversation.bin"), keys)
+
+    /** Marker for a task in progress, so an interrupted task is reported after a crash. */
+    @Provides
+    @Singleton
+    fun taskJournal(@ApplicationContext context: Context): TaskJournal =
+        FileTaskJournal(File(context.noBackupFilesDir, "task.marker"))
+
+    @Provides
+    @Singleton
+    fun modelResidency(
+        engine: InferenceEngine,
+        models: ModelManager,
+        clock: Clock,
+        @Named(AgentCoordinator.AGENT_SCOPE) scope: CoroutineScope,
+    ): ModelResidency = ModelResidency(engine, models, clock, scope)
+
+    @Provides
+    fun modelPreparer(residency: ModelResidency): ModelPreparer = residency
 
     @Provides
     @Singleton

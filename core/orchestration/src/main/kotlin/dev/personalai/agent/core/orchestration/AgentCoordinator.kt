@@ -9,6 +9,7 @@ import dev.personalai.agent.core.ai.Role
 import dev.personalai.agent.core.memory.Author
 import dev.personalai.agent.core.memory.ConversationMemory
 import dev.personalai.agent.core.memory.TaskHistory
+import dev.personalai.agent.core.memory.TaskJournal
 import dev.personalai.agent.core.memory.TaskOutcome
 import dev.personalai.agent.core.memory.TaskRecord
 import dev.personalai.agent.core.model.ActionOutcome
@@ -43,7 +44,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Named
@@ -88,6 +91,8 @@ data class CoordinatorConfig(
     val language: String = "English",
     /** How long an unanswered clarification question stays open for a follow-up answer. */
     val followUpWindowMillis: Long = 5 * 60_000,
+    /** How long a task waits for a model that is still loading. */
+    val modelLoadWaitMillis: Long = 60_000,
 )
 
 /**
@@ -113,6 +118,8 @@ class AgentCoordinator @Inject constructor(
     private val clock: Clock,
     @Named(AGENT_SCOPE) private val scope: CoroutineScope,
     private val apps: AppCatalog = AppCatalog { emptyList() },
+    private val modelPreparer: ModelPreparer = ModelPreparer.None,
+    private val journal: TaskJournal = TaskJournal.None,
 ) {
     var config = CoordinatorConfig()
 
@@ -195,7 +202,14 @@ class AgentCoordinator @Inject constructor(
         actionsThisTask = 0
         var outcome = TaskOutcome.FAILED
         var detail: String? = null
+        runCatching { journal.begin(filter.redact(goal)) }
         try {
+            // Reload the model if it was released to save memory.
+            modelPreparer.prepare()
+            // A model that is still loading (app start, reload) is worth waiting for briefly.
+            if (engine.state.value is EngineState.Loading) {
+                withTimeoutOrNull(config.modelLoadWaitMillis) { engine.state.first { it !is EngineState.Loading } }
+            }
             val engineState = engine.state.value
             if (!engineState.canGenerate) {
                 detail = engineUnavailableMessage(engineState)
@@ -285,6 +299,7 @@ class AgentCoordinator @Inject constructor(
             detail = "Unexpected error: ${e::class.simpleName}"
             memory.add(Author.SYSTEM, detail)
         } finally {
+            runCatching { journal.end() }
             if (outcome == TaskOutcome.NEEDS_INPUT && detail != null) {
                 pendingQuestion = PendingQuestion(request, detail!!, executed.toList(), clock.nowMillis())
             }

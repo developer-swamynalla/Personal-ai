@@ -148,8 +148,8 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
                         StatusPill(if (t.validJson) "Valid agent JSON" else "Output not usable as a plan", if (t.validJson) Tone.OK else Tone.WARN)
                         t.stats?.let {
                             Text(
-                                "Prompt: %d tokens at %.1f tok/s · Reply: %d tokens at %.1f tok/s".format(
-                                    it.promptTokens, it.promptTokensPerSecond, it.generatedTokens, it.generationTokensPerSecond,
+                                "Prompt: %d tokens (%d from cache) at %.1f tok/s · Reply: %d tokens at %.1f tok/s".format(
+                                    it.promptTokens, it.reusedPromptTokens, it.promptTokensPerSecond, it.generatedTokens, it.generationTokensPerSecond,
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

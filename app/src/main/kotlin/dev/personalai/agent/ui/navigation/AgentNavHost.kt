@@ -3,6 +3,11 @@ package dev.personalai.agent.ui.navigation
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
@@ -20,11 +25,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,49 +73,88 @@ fun AgentNavHost() {
         restoreState = true
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                Dest.entries.forEach { dest ->
-                    val selected = backStack?.destination?.hierarchy?.any { it.route == dest.route } == true
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { go(dest) },
-                        icon = {
-                            if (dest == Dest.Monitor && pending.isNotEmpty()) {
-                                BadgedBox(badge = { Badge { Text("${pending.size}") } }) { Icon(dest.icon, null) }
-                            } else {
-                                Icon(dest.icon, null)
-                            }
-                        },
-                        label = { Text(dest.label) },
-                    )
+    // Phones get a bottom bar; tablets and unfolded foldables (600dp+) get a side rail and a
+    // centred content column so text lines stay readable.
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+
+    @Composable
+    fun NavIcon(dest: Dest) {
+        if (dest == Dest.Monitor && pending.isNotEmpty()) {
+            BadgedBox(badge = { Badge { Text("${pending.size}") } }) { Icon(dest.icon, null) }
+        } else {
+            Icon(dest.icon, null)
+        }
+    }
+
+    fun isSelected(dest: Dest) = backStack?.destination?.hierarchy?.any { it.route == dest.route } == true
+
+    @Composable
+    fun Content(padding: PaddingValues) {
+        NavHost(
+            navController = nav,
+            startDestination = Dest.Dashboard.route,
+            enterTransition = { fadeIn() },
+            exitTransition = { fadeOut() },
+        ) {
+            composable(Dest.Dashboard.route) {
+                DashboardScreen(
+                    contentPadding = padding,
+                    onOpenConversation = { go(Dest.Conversation) },
+                    onOpenSettings = { go(Dest.Settings) },
+                    onOpenSecurity = { go(Dest.Security) },
+                )
+            }
+            composable(Dest.Conversation.route) { ConversationScreen(padding) }
+            composable(Dest.Monitor.route) { ExecutionMonitorScreen(padding) }
+            composable(Dest.Security.route) { SecurityScreen(padding) }
+            composable(Dest.Settings.route) { SettingsScreen(padding) }
+        }
+    }
+
+    if (wide) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing,
+        ) { padding: PaddingValues ->
+            Row(Modifier.fillMaxSize()) {
+                NavigationRail(
+                    modifier = Modifier.padding(top = padding.calculateTopPadding()),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ) {
+                    Dest.entries.forEach { dest ->
+                        NavigationRailItem(
+                            selected = isSelected(dest),
+                            onClick = { go(dest) },
+                            icon = { NavIcon(dest) },
+                            label = { Text(dest.label) },
+                        )
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+                        Content(PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()))
+                    }
                 }
             }
-        },
-    ) { padding: PaddingValues ->
-        Box {
-            NavHost(
-                navController = nav,
-                startDestination = Dest.Dashboard.route,
-                enterTransition = { fadeIn() },
-                exitTransition = { fadeOut() },
-            ) {
-                composable(Dest.Dashboard.route) {
-                    DashboardScreen(
-                        contentPadding = padding,
-                        onOpenConversation = { go(Dest.Conversation) },
-                        onOpenSettings = { go(Dest.Settings) },
-                        onOpenSecurity = { go(Dest.Security) },
-                    )
+        }
+    } else {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+            bottomBar = {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    Dest.entries.forEach { dest ->
+                        NavigationBarItem(
+                            selected = isSelected(dest),
+                            onClick = { go(dest) },
+                            icon = { NavIcon(dest) },
+                            label = { Text(dest.label) },
+                        )
+                    }
                 }
-                composable(Dest.Conversation.route) { ConversationScreen(padding) }
-                composable(Dest.Monitor.route) { ExecutionMonitorScreen(padding) }
-                composable(Dest.Security.route) { SecurityScreen(padding) }
-                composable(Dest.Settings.route) { SettingsScreen(padding) }
-            }
+            },
+        ) { padding: PaddingValues ->
+            Box { Content(padding) }
         }
     }
     // Approvals can be needed while any screen is open.

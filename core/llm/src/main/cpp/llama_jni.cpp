@@ -7,6 +7,7 @@
 #include <jni.h>
 #include <android_or_host_log.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstring>
@@ -24,9 +25,41 @@ struct LlamaSession {
     llama_batch_ext *batch = nullptr;
     int32_t n_batch = 512;
     std::atomic<bool> cancel{false};
-    // Stats of the last generation: prompt tokens, generated tokens, prompt ms, generation ms.
-    int64_t stats[4] = {0, 0, 0, 0};
+    // Tokens currently held in the KV cache for sequence 0, in position order. The next call
+    // reuses the longest common prefix (system prompt, history) instead of re-reading it.
+    std::vector<llama_token> cached;
+    // Stats of the last generation: prompt tokens, generated tokens, prompt ms, generation ms,
+    // prompt tokens reused from the cache.
+    int64_t stats[5] = {0, 0, 0, 0, 0};
 };
+
+constexpr int kStatCount = 5;
+
+// Drops everything from the KV cache.
+void resetCache(LlamaSession *s) {
+    llama_memory_clear(llama_get_memory(s->ctx), true);
+    s->cached.clear();
+}
+
+// Keeps the longest prefix of the cache that matches [tokens] and removes the rest.
+// Always leaves at least one prompt token to process, because the last prompt token must be
+// decoded again to get logits for sampling. Returns the number of tokens kept.
+int32_t reuseCachePrefix(LlamaSession *s, const std::vector<llama_token> &tokens) {
+    size_t common = 0;
+    const size_t limit = std::min(s->cached.size(), tokens.size() - 1);
+    while (common < limit && s->cached[common] == tokens[common]) common++;
+    if (common == 0) {
+        resetCache(s);
+        return 0;
+    }
+    if (!llama_memory_seq_rm(llama_get_memory(s->ctx), 0, static_cast<llama_pos>(common), -1)) {
+        // Some memory types cannot drop a partial sequence; start from scratch.
+        resetCache(s);
+        return 0;
+    }
+    s->cached.resize(common);
+    return static_cast<int32_t>(common);
+}
 
 void throwJava(JNIEnv *env, const char *cls, const std::string &msg) {
     jclass c = env->FindClass(cls);
@@ -104,7 +137,7 @@ Java_dev_personalai_agent_core_llm_LlamaNative_nativeLoad(JNIEnv *env, jobject, 
     const std::string path = toStd(env, jpath);
 
     llama_model_params mp = llama_model_default_params();
-    mp.n_gpu_layers = 0;  // CPU inference; GPU offload is a Phase 8 optimisation.
+    mp.n_gpu_layers = 0;  // CPU inference. GPU offload (Vulkan/OpenCL) is not enabled; see docs/PERFORMANCE.md.
     mp.load_mode = LLAMA_LOAD_MODE_MMAP;  // Pages weights in on demand instead of copying the file to RAM.
 
     llama_model *model = llama_model_load_from_file(path.c_str(), mp);
@@ -155,14 +188,15 @@ Java_dev_personalai_agent_core_llm_LlamaNative_nativeCancel(JNIEnv *, jobject, j
 JNIEXPORT jlongArray JNICALL
 Java_dev_personalai_agent_core_llm_LlamaNative_nativeLastStats(JNIEnv *env, jobject, jlong handle) {
     auto *s = reinterpret_cast<LlamaSession *>(handle);
-    jlongArray arr = env->NewLongArray(4);
-    if (s != nullptr) env->SetLongArrayRegion(arr, 0, 4, reinterpret_cast<const jlong *>(s->stats));
+    jlongArray arr = env->NewLongArray(kStatCount);
+    if (s != nullptr) env->SetLongArrayRegion(arr, 0, kStatCount, reinterpret_cast<const jlong *>(s->stats));
     return arr;
 }
 
 /**
- * Generates a reply to a chat. Each call starts from an empty context (the prompt carries the
- * full conversation), so calls are independent.
+ * Generates a reply to a chat. The prompt carries the full conversation, so calls are
+ * independent; the KV cache only saves work when consecutive prompts share a prefix
+ * (the system prompt and earlier turns usually do). Output is the same with or without reuse.
  *
  * Returns the generated text, or null if cancelled. Throws IllegalStateException on failure.
  */
@@ -226,13 +260,12 @@ Java_dev_personalai_agent_core_llm_LlamaNative_nativeGenerate(
     llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
     llama_sampler_chain_add(smpl, llama_sampler_init_dist(static_cast<uint32_t>(seed)));
 
-    llama_memory_clear(llama_get_memory(s->ctx), true);
-
-    // ---- Prompt processing in n_batch chunks ----
+    // ---- Prompt processing in n_batch chunks, after the reused prefix ----
     const int64_t t0 = nowMs();
-    int32_t pos = 0;
-    for (size_t off = 0; off < tokens.size(); off += s->n_batch) {
-        if (s->cancel.load()) { llama_sampler_free(smpl); return nullptr; }
+    const int32_t reused = reuseCachePrefix(s, tokens);
+    int32_t pos = reused;
+    for (size_t off = reused; off < tokens.size(); off += s->n_batch) {
+        if (s->cancel.load()) { resetCache(s); llama_sampler_free(smpl); return nullptr; }
         const int32_t chunk = static_cast<int32_t>(std::min<size_t>(s->n_batch, tokens.size() - off));
         llama_batch_ext_clear(s->batch);
         for (int32_t i = 0; i < chunk; i++) {
@@ -243,10 +276,12 @@ Java_dev_personalai_agent_core_llm_LlamaNative_nativeGenerate(
         const bool last = off + chunk >= tokens.size();
         if (last) llama_batch_ext_set_output_logits(s->batch, chunk - 1, true);
         if (llama_process(s->ctx, LLAMA_PROCESS_TYPE_DECODE, s->batch) != 0) {
+            resetCache(s);
             llama_sampler_free(smpl);
             throwJava(env, "java/lang/IllegalStateException", "The model failed while reading the prompt.");
             return nullptr;
         }
+        s->cached.insert(s->cached.end(), tokens.begin() + static_cast<long>(off), tokens.begin() + static_cast<long>(off + chunk));
         pos += chunk;
     }
     const int64_t t1 = nowMs();
@@ -273,10 +308,12 @@ Java_dev_personalai_agent_core_llm_LlamaNative_nativeGenerate(
         llama_batch_ext_set_pos(s->batch, idx, &p);
         llama_batch_ext_set_output_logits(s->batch, idx, true);
         if (llama_process(s->ctx, LLAMA_PROCESS_TYPE_DECODE, s->batch) != 0) {
+            resetCache(s);
             llama_sampler_free(smpl);
             throwJava(env, "java/lang/IllegalStateException", "The model failed while generating.");
             return nullptr;
         }
+        s->cached.push_back(tok);
         pos++;
     }
     const int64_t t2 = nowMs();
@@ -286,8 +323,12 @@ Java_dev_personalai_agent_core_llm_LlamaNative_nativeGenerate(
     s->stats[1] = generated;
     s->stats[2] = t1 - t0;
     s->stats[3] = t2 - t1;
+    s->stats[4] = reused;
 
-    if (cancelled) return nullptr;
+    if (cancelled) {
+        resetCache(s);
+        return nullptr;
+    }
     return toJava(env, out);
 }
 

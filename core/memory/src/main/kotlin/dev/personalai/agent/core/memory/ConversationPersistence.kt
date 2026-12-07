@@ -42,7 +42,7 @@ class ConversationPersistence(
 
     /**
      * Follows [enabled] for the lifetime of [scope]. When it becomes true the saved conversation
-     * is restored into memory (if memory is empty) and later changes are saved.
+     * is restored in front of whatever is in memory, and later changes are saved.
      */
     @OptIn(FlowPreview::class)
     fun start(scope: CoroutineScope, enabled: Flow<Boolean>): Job = scope.launch {
@@ -67,8 +67,8 @@ class ConversationPersistence(
 
     private suspend fun restore() {
         when (val result = withContext(io) { store.load() }) {
-            is ConversationStore.LoadResult.Loaded ->
-                if (memory.messages.value.isEmpty()) memory.restore(result.messages)
+            // Saved messages go first; anything added since start-up (e.g. a crash notice) follows.
+            is ConversationStore.LoadResult.Loaded -> memory.restore(result.messages + memory.messages.value)
             ConversationStore.LoadResult.Empty -> Unit
             is ConversationStore.LoadResult.Unreadable -> {
                 withContext(io) { store.delete() }

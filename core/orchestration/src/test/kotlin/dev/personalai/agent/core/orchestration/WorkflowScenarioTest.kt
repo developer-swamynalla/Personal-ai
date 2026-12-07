@@ -94,7 +94,13 @@ class WorkflowScenarioTest {
         )
     }
 
-    private fun TestScope.agent(engine: InferenceEngine, phone: Phone, memory: ConversationMemory = ConversationMemory(clock)) =
+    private fun TestScope.agent(
+        engine: InferenceEngine,
+        phone: Phone,
+        memory: ConversationMemory = ConversationMemory(clock),
+        preparer: ModelPreparer = ModelPreparer.None,
+        journal: dev.personalai.agent.core.memory.TaskJournal = dev.personalai.agent.core.memory.TaskJournal.None,
+    ) =
         AgentCoordinator(
             engine = engine,
             planner = TaskPlanner(engine, PromptManager(), JsonActionParser()),
@@ -112,6 +118,8 @@ class WorkflowScenarioTest {
             clock = clock,
             scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()),
             apps = apps,
+            modelPreparer = preparer,
+            journal = journal,
         )
 
     private val conf = ConfirmationManager()
@@ -245,5 +253,20 @@ class WorkflowScenarioTest {
         c.submit("I will call tomorrow")
         settle()
         assertTrue(engine.lastUserText().contains("Open WhatsApp ->"))
+    }
+
+    @Test fun `task is journaled while running and the model is prepared first`() = runTest {
+        val engine = Script(mutableListOf("{\"type\":\"clarify\",\"question\":\"Which one?\"}"))
+        val events = mutableListOf<String>()
+        val journal = object : dev.personalai.agent.core.memory.TaskJournal {
+            override fun begin(goal: String) { events += "begin:$goal" }
+            override fun end() { events += "end" }
+            override fun interrupted(): String? = null
+            override fun clear() = Unit
+        }
+        val c = agent(engine, Phone(null) { now }, preparer = { events += "prepare" }, journal = journal)
+        c.submit("Call 9876543210")
+        settle()
+        assertEquals(listOf("begin:Call [number]", "prepare", "end"), events)
     }
 }
