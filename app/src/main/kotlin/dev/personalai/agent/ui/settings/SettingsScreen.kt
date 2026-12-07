@@ -32,6 +32,11 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,7 +69,13 @@ import dev.personalai.agent.ui.toStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(
+    contentPadding: PaddingValues,
+    onOpenSetup: () -> Unit = {},
+    onOpenPrivacy: () -> Unit = {},
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    var showAdvanced by remember { mutableStateOf(false) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pendingDelete by remember { mutableStateOf<ModelDescriptor?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -81,6 +92,65 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item { ScreenHeader("Settings", "Stored only on this phone") }
+
+        item {
+            SectionCard(title = "Assistant", subtitle = "Who answers and how they address you") {
+                NameField("Name", state.settings.agentName, onSave = viewModel::setAgentName)
+                NameField("Call me", state.settings.honorific, onSave = viewModel::setHonorific)
+                Text(
+                    "The wake word stays \"Hey Mitra\" / \"Hello Mitra\" even if you change the name, because it is built into the offline voice model.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onOpenSetup) { Text("Setup checklist") }
+                    OutlinedButton(onClick = onOpenPrivacy) { Text("Privacy & safety") }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Voice", subtitle = "Hands-free and spoken replies, ${state.settings.language.displayName}") {
+                VoiceAvailabilityRow("Speech recognition (on-device)", state.voice.input)
+                VoiceAvailabilityRow("Spoken replies (offline voice)", state.voice.output)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = viewModel::checkVoice) { Text("Check again") }
+                    val input = state.voice.input
+                    if (input is Availability.NeedsSetup && input.reason.contains("not installed")) {
+                        Button(onClick = viewModel::downloadSpeechPack) { Text("Download speech pack") }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HandsFreeRow(
+                    agentName = state.settings.agentName,
+                    enabled = state.settings.handsFree,
+                    availability = state.voice.wakeWord,
+                    onChange = viewModel::setHandsFree,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SwitchRow(
+                    title = "Speak responses",
+                    body = "Reads agent replies aloud using an offline voice only. Numbers and emails are not read out.",
+                    checked = state.settings.speakResponses,
+                    onChange = viewModel::setSpeakResponses,
+                )
+            }
+        }
+        item {
+            SectionCard(title = "Language", subtitle = "Language the agent replies in") {
+                AgentLanguage.entries.forEach { lang ->
+                    Row(
+                        Modifier.fillMaxWidth().selectable(state.settings.language == lang, role = Role.RadioButton, onClick = { viewModel.setLanguage(lang) }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = state.settings.language == lang, onClick = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text(lang.displayName)
+                    }
+                }
+                PlannedNote("Telugu replies depend on the model you load. Voice uses this language too; see Voice below.")
+            }
+        }
 
         item {
             SectionCard(title = "AI model", subtitle = "Pick a model file you already have. The app never downloads anything.") {
@@ -142,6 +212,12 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
         }
 
         item {
+            TextButton(onClick = { showAdvanced = !showAdvanced }) {
+                Text(if (showAdvanced) "Hide advanced settings" else "Show advanced settings")
+            }
+        }
+
+        if (showAdvanced) item {
             val engineStatus = state.engine.toStatus(state.models.size)
             SectionCard(title = "Model test", subtitle = "One short real generation, with measured speed", trailing = { StatusPill(engineStatus.pill, engineStatus.tone) }) {
                 Text(engineStatus.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -171,7 +247,7 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
             }
         }
 
-        item {
+        if (showAdvanced) item {
             SectionCard(title = "Appearance") {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     ThemeMode.entries.forEachIndexed { i, mode ->
@@ -185,23 +261,7 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
             }
         }
 
-        item {
-            SectionCard(title = "Language", subtitle = "Language the agent replies in") {
-                AgentLanguage.entries.forEach { lang ->
-                    Row(
-                        Modifier.fillMaxWidth().selectable(state.settings.language == lang, role = Role.RadioButton, onClick = { viewModel.setLanguage(lang) }),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = state.settings.language == lang, onClick = null)
-                        Spacer(Modifier.size(8.dp))
-                        Text(lang.displayName)
-                    }
-                }
-                PlannedNote("Telugu replies depend on the model you load. Voice uses this language too; see Voice below.")
-            }
-        }
-
-        item {
+        if (showAdvanced) item {
             SectionCard(title = "Automation permissions") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -263,33 +323,6 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
             }
         }
 
-        item {
-            SectionCard(title = "Voice", subtitle = "Push-to-talk and spoken replies, ${state.settings.language.displayName}") {
-                VoiceAvailabilityRow("Speech recognition (on-device)", state.voice.input)
-                VoiceAvailabilityRow("Spoken replies (offline voice)", state.voice.output)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = viewModel::checkVoice) { Text("Check again") }
-                    val input = state.voice.input
-                    if (input is Availability.NeedsSetup && input.reason.contains("not installed")) {
-                        Button(onClick = viewModel::downloadSpeechPack) { Text("Download speech pack") }
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                HandsFreeRow(
-                    agentName = state.settings.agentName,
-                    enabled = state.settings.handsFree,
-                    availability = state.voice.wakeWord,
-                    onChange = viewModel::setHandsFree,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SwitchRow(
-                    title = "Speak responses",
-                    body = "Reads agent replies aloud using an offline voice only. Numbers and emails are not read out.",
-                    checked = state.settings.speakResponses,
-                    onChange = viewModel::setSpeakResponses,
-                )
-            }
-        }
     }
 
     pendingDelete?.let { m ->
@@ -307,8 +340,23 @@ fun SettingsScreen(contentPadding: PaddingValues, viewModel: SettingsViewModel =
  * Hands-free toggle. Turning it on asks for the microphone (and, on Android 13+, notification)
  * permission first; the service only starts when the microphone permission is granted.
  */
+/** Text field that saves when the keyboard's Done is pressed or focus leaves it. */
 @Composable
-private fun HandsFreeRow(
+private fun NameField(label: String, value: String, onSave: (String) -> Unit) {
+    var text by remember(value) { mutableStateOf(value) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it.take(24) },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { if (text.isNotBlank()) onSave(text) }),
+        modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && text.isNotBlank() && text != value) onSave(text) },
+    )
+}
+
+@Composable
+internal fun HandsFreeRow(
     agentName: String,
     enabled: Boolean,
     availability: Availability?,

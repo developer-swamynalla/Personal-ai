@@ -133,6 +133,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { repo.setSpeakResponses(enabled) }
     }
 
+    fun setAgentName(name: String) {
+        viewModelScope.launch { repo.setAgentName(name) }
+    }
+
+    fun setHonorific(form: String) {
+        viewModelScope.launch { repo.setHonorific(form) }
+    }
+
     fun setHandsFree(enabled: Boolean) {
         viewModelScope.launch { repo.setHandsFree(enabled) }
     }

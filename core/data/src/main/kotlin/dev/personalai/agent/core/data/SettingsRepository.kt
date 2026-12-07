@@ -33,7 +33,8 @@ data class AgentSettings(
     val language: AgentLanguage = AgentLanguage.ENGLISH,
     val autoApproveMediumRisk: Boolean = false,
     val allowCoordinateGestures: Boolean = false,
-    val speakResponses: Boolean = false,
+    /** Voice-first app: replies are spoken by default (offline voice only). */
+    val speakResponses: Boolean = true,
     /** Keep a redacted, encrypted copy of the conversation across restarts. Off by default. */
     val rememberConversation: Boolean = false,
     /** The agent's name, also accepted as a spoken prefix. */
@@ -76,7 +77,7 @@ class SettingsRepository @Inject constructor(
                 language = p[Keys.language]?.let { runCatching { AgentLanguage.valueOf(it) }.getOrNull() } ?: AgentLanguage.ENGLISH,
                 autoApproveMediumRisk = p[Keys.autoMedium] ?: false,
                 allowCoordinateGestures = p[Keys.gestures] ?: false,
-                speakResponses = p[Keys.speak] ?: false,
+                speakResponses = p[Keys.speak] ?: true,
                 rememberConversation = p[Keys.remember] ?: false,
                 agentName = p[Keys.agentName]?.takeIf { it.isNotBlank() } ?: "Mitra",
                 honorific = p[Keys.honorific] ?: "Highness",
